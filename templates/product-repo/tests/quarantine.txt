@@ -1,0 +1,3 @@
+# Load-sensitive test files: tools/gate.sh runs each one alone, after everything else.
+# A file goes here when it failed 3 gates and passes 3 of 3 alone (tools/gate_failures.py finds them).
+# Each entry needs an open issue to fix or split it. One path per line.

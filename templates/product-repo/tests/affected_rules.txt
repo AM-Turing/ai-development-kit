@@ -1,0 +1,6 @@
+# "When this kind of file changes, also run that test." One rule per line:
+#   EXTENDED_REGEX_ON_CHANGED_PATH -> tests/test_file.py
+# Every lesson of the form "remember to also run X when Y changes" becomes a line here,
+# never a sentence in a prompt. tools/affected_tests.sh reads this file.
+# ^docs/ -> tests/test_docs_commands.py
+# ^src/.*/parsing\.py$ -> tests/test_untrusted_input.py

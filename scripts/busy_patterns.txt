@@ -1,0 +1,4 @@
+# Screen text that means "this pane is working right now; leave it alone".
+# One extended regex per line. Used by restart_lane_if_idle.sh.
+esc to interrupt
+esc to cancel

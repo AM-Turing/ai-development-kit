@@ -1,0 +1,185 @@
+"""End-to-end checks of the kit's scripts on a scratch git repo and a fake tmux."""
+import json
+import os
+import pathlib
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+KIT = pathlib.Path(__file__).resolve().parents[1]
+S = KIT / "scripts"
+
+FAKE_TMUX = """#!/bin/bash
+# fake tmux: capture-pane prints $FAKE_SCREEN; other commands are appended to $FAKE_LOG
+case $1 in
+  capture-pane) cat "$FAKE_SCREEN" ;;
+  *) echo "$*" >> "$FAKE_LOG" ;;
+esac
+"""
+
+
+def sh(*args, cwd=None, env=None, check=False):
+    e = {**os.environ, "KIT_TZ": "America/New_York", **(env or {})}
+    r = subprocess.run([str(a) for a in args], cwd=cwd, env=e, capture_output=True, text=True, timeout=120)
+    if check and r.returncode:
+        raise AssertionError(f"{args} -> {r.returncode}\n{r.stdout}\n{r.stderr}")
+    return r
+
+
+class Scripts(unittest.TestCase):
+    def setUp(self):
+        self.t = pathlib.Path(tempfile.mkdtemp())
+        self.lanes = self.t / "lanes"
+        self.env = {"LANE_ROOT": str(self.lanes)}
+        r = self.t / "repo"
+        (r / "src" / "pkg").mkdir(parents=True)
+        (r / "tests").mkdir()
+        (r / "src" / "pkg" / "money.py").write_text("def add(a, b):\n    return a + b\n")
+        (r / "src" / "pkg" / "other.py").write_text("X = 1\n")
+        (r / "tests" / "test_money.py").write_text(
+            "import sys\nsys.path.insert(0, 'src')\nfrom pkg import money\n\ndef test_add():\n    assert money.add(1, 2) == 3\n")
+        (r / "tests" / "test_other.py").write_text("def test_x():\n    assert True\n")
+        (r / "tests" / "test_flaky.py").write_text("def test_f():\n    assert True\n")
+        (r / "tests" / "standing_set.txt").write_text("# always\ntests/test_other.py\n")
+        (r / "tests" / "affected_rules.txt").write_text("^docs/ -> tests/test_other.py\n")
+        (r / "tests" / "quarantine.txt").write_text("tests/test_flaky.py\n")
+        for c in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.com"],
+                  ["config", "user.name", "t"], ["add", "."], ["commit", "-qm", "base"]):
+            sh("git", *c, cwd=r, check=True)
+        self.base = sh("git", "rev-parse", "HEAD", cwd=r).stdout.strip()
+        (r / "src" / "pkg" / "money.py").write_text("def add(a, b):\n    return b + a\n")
+        sh("git", "commit", "-qam", "change money", cwd=r, check=True)
+        self.tip = sh("git", "rev-parse", "HEAD", cwd=r).stdout.strip()
+        self.repo = r
+        fake = self.t / "tmux"
+        fake.write_text(FAKE_TMUX)
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        self.fake = fake
+
+    def test_affected_tests_from_diff(self):
+        out = sh("bash", S / "affected_tests.sh", self.repo, self.base, self.tip, check=True).stdout.split()
+        self.assertEqual(out, ["tests/test_money.py", "tests/test_other.py"])
+
+    @unittest.skipUnless(shutil.which("pytest") or subprocess.run([sys.executable, "-c", "import pytest"]).returncode == 0,
+                         "pytest not installed")
+    def test_gate_chain_and_check_close(self):
+        status = self.t / "gate.status"
+        r = sh("bash", S / "gate_chain.sh", status, S / "gate.sh", cwd=self.repo, env={"GATE_LINT": "0"})
+        self.assertEqual(r.returncode, 0, status.read_text())
+        summary = (self.t / "gate.md").read_text()
+        self.assertIn("passed", summary)
+        self.assertIn("quarantine tests/test_flaky.py", summary)
+        self.assertRegex(summary, r"DONE exit=0")
+        self.assertIn("ALL DONE", status.read_text())
+        again = sh("bash", S / "gate_chain.sh", status, S / "gate.sh", cwd=self.repo, env={"GATE_LINT": "0"})
+        self.assertEqual(again.returncode, 0)
+        self.assertIn("skip", status.read_text())
+        ok = sh("bash", S / "check_close.sh", self.repo, "main", self.tip, self.t / "gate.md.main")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        bad = sh("bash", S / "check_close.sh", self.repo, "main", "deadbeef", self.t / "nolog", "/nonexistent")
+        self.assertEqual(bad.returncode, 1)
+        self.assertEqual(sum(x.startswith("FAIL") for x in bad.stdout.splitlines()), 4, bad.stdout)
+        gf = sh(sys.executable, S / "gate_failures.py", self.t / "gate.md")
+        self.assertIn("gates: 1", gf.stdout)
+
+    def test_lane_close_rm_and_watch(self):
+        r = sh("bash", S / "lane_close.sh", "a", "slice-1", "DONE", "abc123", env=self.env, check=True)
+        self.assertIn("CLOSE lane=a slice=slice-1 state=DONE tip=abc123", r.stdout)
+        self.assertEqual(sh("bash", S / "lane_close.sh", "a", "s", "MAYBE", env=self.env).returncode, 2)
+        f = self.lanes / "a" / "old.log"
+        f.write_text("x")
+        sh("bash", S / "lane_rm.sh", "a", "old.log", env=self.env, check=True)
+        self.assertFalse(f.exists())
+        self.assertEqual(sh("bash", S / "lane_rm.sh", "a", "../etc", env=self.env).returncode, 2)
+        self.assertEqual(sh("bash", S / "lane_rm.sh", "a", "sub/x", env=self.env).returncode, 2)
+        # watcher: a dialog on screen wakes it with exit 3
+        screen = self.t / "screen.txt"
+        screen.write_text("some output\n Do you want to proceed?\n ❯ 1. Yes\n")
+        env = {**self.env, "TMUX_BIN": str(self.fake), "FAKE_SCREEN": str(screen), "POLL": "1", "CAP": "5"}
+        w = sh("bash", S / "watch_lane.sh", "b", "dev:lane-b", env=env)
+        self.assertEqual(w.returncode, 3, w.stdout)
+        self.assertIn("needs a person", w.stdout)
+        # watcher: a new CLOSE line wakes it with exit 0
+        screen.write_text("working...\n")
+        p = subprocess.Popen(["bash", str(S / "watch_lane.sh"), "c"], env={**os.environ, **env},
+                             stdout=subprocess.PIPE, text=True)
+        import time
+        time.sleep(1.5)
+        sh("bash", S / "lane_close.sh", "c", "slice-2", "HOLD", "def456", env=self.env, check=True)
+        out, _ = p.communicate(timeout=10)
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("state=HOLD", out)
+
+    def test_restart_lane_if_idle_respects_dialogs(self):
+        screen, log, flog = self.t / "screen.txt", self.t / "restart.log", self.t / "fake.log"
+        prompt = self.t / "prompt.txt"
+        prompt.write_text("Read STATE.md and do the first next action.\n")
+        env = {"TMUX_BIN": str(self.fake), "FAKE_SCREEN": str(screen), "FAKE_LOG": str(flog),
+               "CLEAR_WAIT": "0", "START_WAIT": "0"}
+        screen.write_text("Would you like to run the following command?\n")
+        r = sh("bash", S / "restart_lane_if_idle.sh", "dev:a", prompt, log, env=env)
+        self.assertEqual(r.returncode, 3)
+        self.assertFalse(flog.exists(), "must not type into a pane with a dialog")
+        screen.write_text("Working (12s • esc to interrupt)\n")
+        self.assertEqual(sh("bash", S / "restart_lane_if_idle.sh", "dev:a", prompt, log, env=env).returncode, 0)
+        self.assertIn("busy", log.read_text())
+        screen.write_text("> \n")
+        r = sh("bash", S / "restart_lane_if_idle.sh", "dev:a", prompt, log, env={**env, "CLEAR_CMD": "/new"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sent = flog.read_text()
+        self.assertIn("/new", sent)
+        self.assertIn("load-buffer", sent)
+        self.assertIn("restarted", log.read_text())
+
+    def test_restart_at_reset_dry_run(self):
+        r = sh("bash", S / "restart_at_reset.sh", "11:00pm", "/bin/true", env={"DRY_RUN": "1"}, check=True)
+        self.assertIn("systemd-run", r.stdout)
+        self.assertIn("--on-calendar=", r.stdout)
+
+    def test_morning_report(self):
+        sh("bash", S / "lane_close.sh", "a", "s1", "DONE", "abc", env=self.env, check=True)
+        os.utime(self.lanes / "a" / "status.log", (0, 1_700_000_000))
+        reg = self.t / "register.jsonl"
+        reg.write_text(json.dumps({"id": "D-001", "title": "schema", "status": "open", "owner": "operator",
+                                   "answer_by": "2026-12-20T18:00", "default_if_no_answer": "hold"}) + "\n")
+        r = sh(sys.executable, S / "morning_report.py", "--since", "2023-01-01 00:00", "--repo", self.repo,
+               "--lane-root", self.lanes, "--register", reg, "--now", "2026-12-21 07:00", check=True)
+        self.assertIn("## Needs you", r.stdout)
+        self.assertIn("Lane a closed DONE", r.stdout)
+        self.assertIn("never default", r.stdout)
+
+    def test_usage_pace(self):
+        r = sh(sys.executable, S / "usage_pace.py", "--used", "70", "--reset", "2026-12-27 11:00",
+               "--now", "2026-12-23 11:00", "--lanes", "3")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("over pace", r.stdout)
+
+    def test_module_health_neutrality_and_metrics(self):
+        long_fn = "def big():\n" + "    x = 1\n" * 100
+        (self.repo / "src" / "pkg" / "big.py").write_text(long_fn)
+        r = sh(sys.executable, S / "module_health.py", self.repo / "src")
+        self.assertEqual(r.returncode, 1)
+        base = self.t / "base.json"
+        sh(sys.executable, S / "module_health.py", self.repo / "src", "--write-baseline", base, check=True)
+        self.assertEqual(sh(sys.executable, S / "module_health.py", self.repo / "src", "--baseline", base).returncode, 0)
+        dg = self.t / "digests.json"
+        sh(sys.executable, S / "neutrality_scan.py", "--digests", dg, "add", "devbox01", check=True)
+        self.assertNotIn("devbox01", dg.read_text())
+        (self.repo / "README.md").write_text("Runs on devbox01.lan by default\n")
+        r = sh(sys.executable, S / "neutrality_scan.py", "--digests", dg, "scan", self.repo)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("README.md:1", r.stdout)
+        self.assertNotIn("devbox01", r.stdout)
+        m = sh(sys.executable, S / "aar_metrics.py", "--repo", self.repo, "--lane-root", self.lanes, check=True)
+        self.assertIn("| Commits on main | 2 |", m.stdout)
+
+    def test_every_shell_script_parses(self):
+        for f in S.glob("*.sh"):
+            self.assertEqual(sh("bash", "-n", f).returncode, 0, f)
+
+
+if __name__ == "__main__":
+    unittest.main()

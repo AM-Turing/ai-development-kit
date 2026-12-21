@@ -1,0 +1,20 @@
+# Screen text that means "a person must answer before this pane can continue".
+# One extended regex per line. Used by watch_lane.sh, restart_lane_if_idle.sh and morning_report.py.
+# Tool wording changes between versions: when a new prompt slips past, add its text here.
+# Claude Code
+Do you want to proceed\?
+Do you want to make this edit
+Do you want to create
+❯ 1\. Yes
+# Codex CLI (check against your version)
+Would you like to run the following command\?
+Would you like to make the following edits\?
+Allow command\?
+# Gemini CLI (check against your version)
+Allow execution of
+Apply this change\?
+Waiting for user confirmation
+# Sign-in and usage walls
+Please run /login
+[Uu]sage limit reached
+hit your [^ ]+ limit

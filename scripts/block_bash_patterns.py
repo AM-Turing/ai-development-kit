@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Shell-habit guard for AI coding agents. One script serves Claude Code, Codex CLI and Gemini CLI.
+
+Why: on a previous project, the same shell mistakes were made over and over even though the rules
+were written down (here-docs and `sed -i` alone broke at least six times). A rule kept as a
+sentence gets broken; a rule enforced by a hook does not. This hook blocks the shapes that are
+always wrong and tells the agent what to do instead, on the spot.
+
+How each tool calls it (all send one JSON object on stdin; exit 2 blocks and stderr is the reason):
+    Claude Code  PreToolUse  tool_name "Bash"              tool_input.command
+    Codex CLI    PreToolUse  tool_name "Bash"              tool_input.command (string or list)
+    Gemini CLI   BeforeTool  tool_name "run_shell_command" tool_input.command
+Exit 0 allows the call. Any error inside the hook also allows it (fail open): this is a habit
+guard, not a security boundary. Real boundaries are sandboxes and credentials kept out of reach.
+
+Blocked:
+    B1 here-documents and here-strings (<<EOF, <<-EOF, <<'EOF', <<<)      -> write the file instead
+    B2 in-place sed (sed -i, -i.bak, -Ei, --in-place)                     -> use the edit tool
+    B3 pkill -f / --full (matches its own shell and other sessions)       -> kill a PID by number
+    B4 rm/rmdir/unlink/shred/mv on a path built from $VAR, $(...), backticks, or fed by xargs
+    B5 find ... -delete / -exec rm under a variable start path
+    B0 a line that cannot be parsed and deletes, moves, kills or edits in place
+Nested shells (bash -c '...', sh -c, eval) are checked with the same rules.
+To add a rule, add a function to RULES.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import sys
+
+SHELL_TOOLS = {"Bash", "run_shell_command", "shell", "exec_command"}
+OPERATORS = {";", "&&", "||", "|", "&", "(", ")", "\n", "|&", ";;"}
+PREFIXES = {"sudo", "env", "command", "builtin", "exec", "nice", "nohup", "time", "timeout",
+            "setsid", "doas", "ionice", "systemd-run", "flock"}
+DELETERS = {"rm", "rmdir", "unlink", "shred", "mv"}
+SHELLS = {"bash", "sh", "zsh", "dash"}
+DYNAMIC = re.compile(r"[$`]")
+LANE_HINT = "your lane temp folder (" + os.environ.get("LANE_ROOT", "/tmp/agent-lanes") + "/<lane>)"
+
+
+def unquoted(command: str) -> str:
+    """The command with the contents of quoted strings blanked out (quote characters kept)."""
+    out, quote, i = [], None, 0
+    while i < len(command):
+        ch = command[i]
+        if quote is None:
+            if ch == "\\" and i + 1 < len(command):
+                out.append("  ")
+                i += 2
+                continue
+            if ch in "'\"":
+                quote = ch
+            out.append(ch)
+        else:
+            if ch == "\\" and quote == '"' and i + 1 < len(command):
+                out.append("  ")
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+                out.append(ch)
+            else:
+                out.append(" ")
+        i += 1
+    return "".join(out)
+
+
+def segments(command: str) -> list[list[str]] | None:
+    """Split a command line into simple commands (lists of words); None if it cannot be parsed."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n")
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    result, current = [], []
+    for tok in tokens + [";"]:
+        if tok in OPERATORS or set(tok) <= set(";&|()\n"):
+            if current:
+                result.append(current)
+            current = []
+        else:
+            current.append(tok)
+    return result
+
+
+def strip_prefixes(words: list[str]) -> list[str]:
+    words = list(words)
+    while words:
+        head = os.path.basename(words[0])
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words.pop(0)
+        elif head in PREFIXES:
+            words.pop(0)
+            # options and numbers: timeout 300, nice -n 5, systemd-run --user --scope -p X=Y
+            while words and (words[0].startswith("-") or re.match(r"^[0-9.]+[smhd]?$", words[0])):
+                words.pop(0)
+            if head == "flock" and words:
+                words.pop(0)  # flock LOCKFILE command ...
+        else:
+            break
+    return words
+
+
+# --- rules: each takes (raw command, segments) and returns a message or None -------------------
+
+def rule_heredoc(command: str, segs) -> str | None:
+    if "<<" in unquoted(command):
+        return ("B1: here-documents and here-strings (<<, <<<) are not allowed in shell calls. "
+                "Write the file or script with your file-writing tool into " + LANE_HINT +
+                " and run it. For a commit message, write it to a file and use git commit -F FILE. "
+                "Do not send a test call to probe this rule.")
+    return None
+
+
+def rule_sed_in_place(command: str, segs) -> str | None:
+    for words in segs or []:
+        words = strip_prefixes(words)
+        if words and os.path.basename(words[0]) in ("sed", "gsed"):
+            for w in words[1:]:
+                if w == "--":
+                    break
+                if w.startswith("--in-place") or (re.match(r"^-[A-Za-z]*i", w) and not w.startswith("--")):
+                    return ("B2: sed -i (in-place edit) is not allowed. Use your edit tool for a file "
+                            "change; read with sed -n or grep -n.")
+    return None
+
+
+def rule_pkill_f(command: str, segs) -> str | None:
+    for words in segs or []:
+        words = strip_prefixes(words)
+        if words and os.path.basename(words[0]) == "pkill":
+            if any(w == "--full" or re.match(r"^-[A-Za-z]*f", w) for w in words[1:]):
+                return ("B3: pkill -f matches its own shell and other sessions' commands. "
+                        "Find the PID with ps -eo pid,etime,args, then kill that PID by number.")
+    return None
+
+
+def rule_dynamic_delete(command: str, segs) -> str | None:
+    for words in segs or []:
+        words = strip_prefixes(words)
+        if not words:
+            continue
+        name = os.path.basename(words[0])
+        if name == "xargs":
+            rest = strip_prefixes([w for w in words[1:] if not w.startswith("-")])
+            if rest and os.path.basename(rest[0]) in DELETERS:
+                return ("B4: xargs " + os.path.basename(rest[0]) + " deletes or moves paths nobody "
+                        "can read first. List the paths, then remove each one by its literal path.")
+        if name in DELETERS:
+            targets = [w for w in words[1:] if not w.startswith("-")]
+            bad = [w for w in targets if DYNAMIC.search(w)]
+            if bad:
+                return ("B4: " + name + " with a path built from a variable or command substitution ("
+                        + bad[0] + ") is not allowed. Write the full literal path, or use "
+                        "tools/lane_rm.sh LANE NAME for temp files. Delete only what this session "
+                        "created, inside your worktree or " + LANE_HINT + ".")
+        if name == "find" and any(w in ("-delete", "-exec", "-execdir") for w in words):
+            if "-delete" in words or any(os.path.basename(w) in DELETERS for w in words):
+                starts = [w for w in words[1:] if not w.startswith(("-", "(", "!"))][:1]
+                if any(DYNAMIC.search(w) for w in starts):
+                    return ("B5: find -delete or -exec rm under a variable start path is not allowed. "
+                            "Write the literal path.")
+    return None
+
+
+RULES = [rule_heredoc, rule_sed_in_place, rule_pkill_f, rule_dynamic_delete]
+
+
+def check(command: str, depth: int = 0) -> str | None:
+    segs = segments(command)
+    for rule in RULES:
+        message = rule(command, segs)
+        if message:
+            return message
+    if segs is None:
+        if re.search(r"\b(rm|rmdir|unlink|shred|mv|pkill)\b", command) or re.search(r"\bsed\b.*\s-[A-Za-z]*i", command):
+            return ("B0: this command could not be parsed, and it deletes, moves, kills or edits in "
+                    "place. Split it into simple commands.")
+        return None
+    if depth < 3:
+        for words in segs:
+            words = strip_prefixes(words)
+            if not words:
+                continue
+            name = os.path.basename(words[0])
+            inner = None
+            flag = next((i for i, w in enumerate(words[1:], 1) if re.match(r"^-[A-Za-z]*c$", w)), None)
+            if name in SHELLS and flag is not None:  # bash -c, bash -lc, sh -ec ...
+                inner = words[flag + 1] if flag + 1 < len(words) else None
+            elif name == "eval":
+                inner = " ".join(words[1:])
+            if inner:
+                message = check(inner, depth + 1)
+                if message:
+                    return message + " (found inside " + name + ")"
+    return None
+
+
+def command_of(data: dict) -> str:
+    raw = (data.get("tool_input") or {}).get("command") or ""
+    if isinstance(raw, list):  # some Codex shell calls send ["bash", "-lc", "..."]
+        return shlex.join(str(x) for x in raw)
+    return str(raw)
+
+
+def main() -> int:
+    try:
+        data = json.load(sys.stdin)
+    except Exception:
+        return 0
+    if not isinstance(data, dict) or data.get("tool_name") not in SHELL_TOOLS:
+        return 0
+    try:
+        message = check(command_of(data))
+    except Exception:
+        return 0
+    if message:
+        print(message, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

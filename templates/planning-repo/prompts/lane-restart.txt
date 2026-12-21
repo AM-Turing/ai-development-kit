@@ -1,0 +1,1 @@
+You are lane LANE. Your context was just cleared on purpose. Read AGENTS.md of the product named in your brief, then read lanes/LANE/BRIEF.md in the planning repository, and use the start-slice skill to build that slice. Work only in the worktree and branch the brief names. When done, close with tools/lane_close.sh as the brief says, then stop and wait.

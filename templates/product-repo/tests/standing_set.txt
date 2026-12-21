@@ -1,0 +1,3 @@
+# Test files that run with every change, whatever the diff says. One path per line.
+# Keep this short: guards that are cheap and catch whole classes of mistakes.
+# tests/test_neutrality.py

@@ -1,0 +1,23 @@
+# Project settings for Codex CLI. Installed as .codex/config.toml.
+# Codex loads project settings and hooks only after you mark the project as trusted, and asks you
+# to review new hooks once (run /hooks in the CLI). Codex reads AGENTS.md and .agents/skills on its own.
+# Key names change between Codex versions: check `codex --help` and the configuration reference.
+
+# Writes stay inside the workspace; the network is off unless you turn it on below.
+sandbox_mode = "workspace-write"
+# Ask before anything outside the sandbox. Never use "never" with your own credentials loaded.
+approval_policy = "on-request"
+model_reasoning_effort = "medium"
+
+[sandbox_workspace_write]
+network_access = false
+
+# The same shell-habit hook Claude Code uses. Codex sends shell calls as tool_name "Bash".
+[[hooks.PreToolUse]]
+matcher = "^Bash$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = '/usr/bin/python3 -I "$(git rev-parse --show-toplevel)/tools/block_bash_patterns.py"'
+timeout = 10
+statusMessage = "Checking shell command"

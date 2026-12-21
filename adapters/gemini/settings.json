@@ -1,0 +1,20 @@
+{
+  "context": {
+    "fileName": ["AGENTS.md"]
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command",
+        "hooks": [
+          {
+            "name": "shell-habits",
+            "type": "command",
+            "command": "python3 -I \"$GEMINI_PROJECT_DIR\"/tools/block_bash_patterns.py",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

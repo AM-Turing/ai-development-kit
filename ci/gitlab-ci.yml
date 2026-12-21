@@ -1,0 +1,53 @@
+# Weekly pipeline for products hosted on a private GitLab with CI pipelines enabled. Installed as .gitlab-ci.yml.
+# It runs ONLY from a pipeline schedule (weekly) or when started by hand from the GitLab web page.
+# Pushes and merge requests do not start it: running CI on every merge cost too much, and the
+# local gate (tools/gate.sh) is the evidence day to day. CI is the weekly second opinion.
+#
+# Create the schedule once: Build > Pipeline schedules > New schedule
+#   Description: Weekly gate    Interval: 0 2 * * 5  (Fridays 2 AM)    Time zone: Eastern Time
+#   Target branch: main
+# The Friday-morning result is ready for the weekly review.
+# Products on a personal GitHub get no CI file at all.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - when: never
+
+stages:
+  - check
+  - test
+
+default:
+  image: python:3.12-slim
+  before_script:
+    - pip install --quiet pytest ruff
+    - if [ -f requirements.txt ]; then pip install --quiet -r requirements.txt; fi
+
+lint:
+  stage: check
+  script:
+    - ruff check .
+
+neutrality:
+  stage: check
+  script:
+    - python3 tools/neutrality_scan.py scan src docs tests
+
+module-health:
+  stage: check
+  allow_failure: true
+  script:
+    - python3 tools/module_health.py src --baseline tests/module_health_baseline.json
+
+gate:
+  stage: test
+  script:
+    - mkdir -p results
+    - GATE_LINT=0 bash tools/gate.sh results/gate.md
+  artifacts:
+    when: always
+    expire_in: 4 weeks
+    paths:
+      - results/
