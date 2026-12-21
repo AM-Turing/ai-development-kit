@@ -1,6 +1,6 @@
 # ai-dev-kit
 
-A starter kit for building software with AI coding agents. It turns the lessons from two of your own write-ups into files, scripts and checks you can drop into any new project: *Optimized Development with AI* and the *ForgeCommand 1.0 After Action Report*.
+A starter kit for building software with AI coding agents. It turns the lessons from two of my own write-ups into files, scripts and checks anyone can drop into any new project: *Optimized Development with AI* and the *ForgeCommand 1.0 After Action Report*.
 
 It works with any product and any vendor. Claude Code and Codex CLI are fully wired. Gemini CLI and local models have lighter add-ons that have not been used for any significant projects yet.
 
