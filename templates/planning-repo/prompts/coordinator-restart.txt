@@ -4,7 +4,7 @@ Step 1. Read STATE.md in full. It is the only current state. Read LOG.md only by
 Step 2. Run TZ=$KIT_TZ date. If STATE.md Updated is more than 24 hours old, say so in one line and rebuild Now from git log and the lane status logs before acting.
 Step 3. Run python3 tools/ctxbudget.py check STATE.md --require "## Lanes" and fix any FAIL before other work.
 Step 4. Run python3 tools/decisions.py expire, then python3 tools/decisions.py list --open.
-Step 5. For each lane in lanes/lanes.conf, read the last line of its status.log. Validate any close you find with the validate-close skill.
+Step 5. For each lane in lanes/lanes.conf, run tools/watch_lane.sh LANE PANE as a background task of your session if the lane is running (it replaces any old copy, and its exit wakes you), then read the last line of its status.log. Validate any close you find with the validate-close skill.
 Step 6. Do the first item in Next actions.
 
 Standing rules live in AGENTS.md and CLAUDE.md and load on their own. Procedures live in skills. Do not copy them into chat.

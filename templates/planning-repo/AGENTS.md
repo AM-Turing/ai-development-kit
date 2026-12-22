@@ -72,4 +72,4 @@ Check `tools/usage_pace.py` at each slice boundary. Over pace: hold a lane and m
 - `STATE.md` holds only what is true now: at most 700 words, rewritten fresh, never appended.
 - `LOG.md` gets one dated line per event. Grep it; never read it whole.
 - `LESSONS.md`: each lesson names the script, hook, test or skill it changed. A lesson with no code change gets one line in this file and replaces another.
-- Clear your context only when the owner asks, or at the cap in STATE.md. Before clearing: STATE.md updated, gates detached, restart prompt checked with `tools/ctxbudget.py prompt`.
+- Clear your context when the owner asks, or at the reset line (50 percent of your context window unless the owner sets another). The status line (`tools/context_meter.py`) measures it and the after-tool-call hook (`tools/context_reset_hook.py`) tells you when. Then follow the `coord-restart` skill: hand off, commit, and run `tools/coord_reset.sh`, which refuses a stale handoff and clears the session when it is idle.

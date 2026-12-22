@@ -54,6 +54,27 @@ Set effort in the launch command too: `claude --model opus --effort high` for a 
 
 Claude Code clears with `/clear`. `tools/restart_lane_if_idle.sh` uses `/clear` by default.
 
+## The coordinator's automatic reset
+
+A coordinator that runs until Claude Code compacts it loses detail it never wrote down. The kit resets it at a set share of its context window (50 percent by default), and only after the handoff is written and committed.
+
+- `tools/context_meter.py` is the status line. It shows the share (`ctx 43% of 400K | Opus`) and records it for each session. Claude Code gives this number to the status line but not to hooks, so the meter is required. Add it once per machine to `~/.claude/settings.json`, with the absolute path to the planning repository:
+
+  ```json
+  "statusLine": {"type": "command", "command": "python3 -I /ABSOLUTE/PATH/planning/tools/context_meter.py"}
+  ```
+
+- `tools/context_reset_hook.py` runs after every tool call (the `PostToolUse` hook in `.claude/settings.json`). It acts only in the coordinator's tmux pane, named by `KIT_COORDINATOR_PANE` (for example `dev:coord`) or by `--coordinator-pane`. Every other session skips it at once. At the reset line it tells the coordinator to finish the step it is on, rewrite `STATE.md`, add `LOG.md` lines, commit both, and run `tools/coord_reset.sh`. Change the line with `--at` or `KIT_RESET_PCT`.
+- `tools/coord_reset.sh` refuses, with the reason, if `STATE.md` is over budget, has a stamp ahead of the clock, is more than 20 minutes old, or is not committed. Otherwise it prints ARMED and starts `tools/send_when_idle.sh`. That script waits until the pane is idle, never types into a dialog, clears the session, and pastes `prompts/coordinator-restart.txt`.
+
+Launch the coordinator with its pane name set:
+
+```bash
+tmux new-window -t dev -n coord "cd ~/projects/planning && KIT_COORDINATOR_PANE=dev:coord claude --model opus"
+```
+
+The auto-compact window is a separate setting (`autoCompactWindow`, per model under `modelSettings`). On a model with a 1M window, `"auto"` compacts near 400K. The status line reports its share of that window, so 50 percent is about 200K tokens. Compaction stays as the backstop.
+
 ## Usage limits
 
 On a subscription plan the limits come in two windows: a short one of a few hours and a weekly one. Read both from `/usage` (or `/status`) at slice boundaries, enter them in `tools/usage_pace.py`, and arm `tools/restart_at_reset.sh` for the short-window reset before you leave the machine.

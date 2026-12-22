@@ -30,6 +30,17 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/tools/context_reset_hook.py",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "permissions": {
@@ -40,6 +51,9 @@
       "Bash(tools/check_close.sh:*)",
       "Bash(python3 tools/ctxbudget.py:*)",
       "Bash(python3 tools/decisions.py:*)",
+      "Bash(tools/stamp.sh:*)",
+      "Bash(tools/log_line.sh:*)",
+      "Bash(tools/coord_reset.sh:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",

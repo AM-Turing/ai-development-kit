@@ -23,6 +23,7 @@ Subcommands
   measure FILE
           Size facts about any file: bytes, words, lines, longest line.
   compact LOG ARCHIVE_DIR [--keep-days 14]
+  stamps  FILE ...   fail on a written-at stamp ahead of the clock (check fails a future Updated too)
           Move log lines dated older than N days ("YYYY-MM-DD ..." at line start) into
           ARCHIVE_DIR/LOG-YYYY-MM.md. Never deletes text; undated lines stay put.
 
@@ -30,6 +31,7 @@ Standard library only.
 """
 import argparse
 import datetime
+import os
 import re
 import sys
 from pathlib import Path
@@ -76,10 +78,46 @@ def check(path, max_words, max_line_words, max_age_hours, required, now=None) ->
         errs.append("missing 'Updated: YYYY-MM-DD HH:MM' line")
     else:
         stamp = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M")
-        age = ((now or datetime.datetime.now()) - stamp).total_seconds() / 3600
+        age = ((now or now_kit()) - stamp).total_seconds() / 3600
         if age > max_age_hours:
             errs.append(f"state is {age:.0f} h old > {max_age_hours} h: rewrite it before working")
+        if age * 60 < -SLACK_MINUTES:
+            errs.append(f"Updated is {-age * 60:.0f} min ahead of the clock: take the time from tools/stamp.sh")
     return report(errs, words(t))
+
+
+# Stamps that record when a line was written, never deadlines: STATE.md "Updated: 2026-12-22 13:58", a LOG.md
+# line's first field "2026-12-22 13:58 | ...", and a brief header "**Brief 13:58 2026-12-22 for lane ...".
+WRITTEN_AT = [re.compile(r"^Updated: (\d{4}-\d\d-\d\d) (\d\d:\d\d)\b"),
+              re.compile(r"^(\d{4}-\d\d-\d\d) (\d\d:\d\d) \|"),
+              re.compile(r"^\**Brief (?P<t>\d\d:\d\d) (?P<d>\d{4}-\d\d-\d\d)\b")]
+SLACK_MINUTES = 0   # a time read from stamp.sh is never ahead of the clock, so any stamp ahead was estimated
+
+
+def now_kit() -> datetime.datetime:
+    """The wall clock in KIT_TZ, without a zone, to compare with stamps written in that zone."""
+    from zoneinfo import ZoneInfo
+    return datetime.datetime.now(ZoneInfo(os.environ.get("KIT_TZ", "America/New_York"))).replace(tzinfo=None)
+
+
+def stamps(paths, now=None) -> int:
+    """Fail on any stamp more than SLACK_MINUTES ahead of the clock: such a time was estimated, not read."""
+    limit = (now or now_kit()) + datetime.timedelta(minutes=SLACK_MINUTES)
+    errs = []
+    for path in paths:
+        for i, line in enumerate(read(path).split("\n"), 1):
+            for pattern in WRITTEN_AT:
+                m = pattern.match(line)
+                if not m:
+                    continue
+                d, t = (m.group("d"), m.group("t")) if "d" in pattern.groupindex else m.groups()
+                try:
+                    when = datetime.datetime.strptime(f"{d} {t}", "%Y-%m-%d %H:%M")
+                except ValueError:
+                    continue
+                if when > limit:
+                    errs.append(f"{path} line {i}: {d} {t} is ahead of the clock: take the time from tools/stamp.sh")
+    return report(errs, 0)
 
 
 def prompt(path, max_words, state, id_prefix) -> int:
@@ -211,7 +249,11 @@ def main(argv=None) -> int:
     k.add_argument("log")
     k.add_argument("archive_dir")
     k.add_argument("--keep-days", type=int, default=14)
+    st = sp.add_parser("stamps", help="fail on a time stamp ahead of the clock (STATE.md, LOG.md, briefs)")
+    st.add_argument("files", nargs="+")
     o = ap.parse_args(argv)
+    if o.cmd == "stamps":
+        return stamps(o.files)
     if o.cmd == "check":
         return check(o.state, o.max_words, o.max_line_words, o.max_age_hours,
                      DEFAULT_REQUIRED + (o.require or []))

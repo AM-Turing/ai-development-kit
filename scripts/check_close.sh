@@ -1,5 +1,7 @@
 #!/bin/bash
-# check_close.sh [--packet BRIEF] WORKTREE BRANCH TIP LOG [FILES...]
+# check_close.sh [--packet BRIEF] [--base BASE] WORKTREE BRANCH TIP LOG [FILES...]
+# FILES may be given relative to WORKTREE. With --base, every commit in BASE..TIP must have a subject
+# no earlier commit has (commit_msg_check.sh: a stale message file reused by git commit -F).
 # The mechanical half of accepting a lane's "done". Prints FAIL/WARN lines and exits 1 on any FAIL.
 # Read-only. It checks: the tip commit is on the branch, no tracked file is left modified, the
 # test log exists and ends in success, no tests were skipped without notice, every file the
@@ -11,9 +13,15 @@
 # skipped silently (ECO-D-107). A script does the checking so the strongest model's time goes to
 # reading the diff by hand, where the real defects were found.
 set -u
-packet=
-if [ "${1:-}" = --packet ]; then packet=${2:-}; shift 2 || true; fi
-if [ $# -lt 4 ]; then echo "usage: check_close.sh [--packet BRIEF] WORKTREE BRANCH TIP LOG [FILES...]" >&2; exit 2; fi
+packet= base=
+while :; do
+  case ${1:-} in
+    --packet) packet=${2:-}; shift 2 || true ;;
+    --base) base=${2:-}; shift 2 || true ;;
+    *) break ;;
+  esac
+done
+if [ $# -lt 4 ]; then echo "usage: check_close.sh [--packet BRIEF] [--base BASE] WORKTREE BRANCH TIP LOG [FILES...]" >&2; exit 2; fi
 wt=$1 br=$2 tip=$3 log=$4; shift 4
 fail=0
 if [ -n "$packet" ]; then
@@ -34,6 +42,10 @@ if [ -f "$log" ]; then
 else
   echo "FAIL log missing: $log"; fail=1
 fi
-for f in "$@"; do [ -e "$f" ] || { echo "FAIL named file missing: $f"; fail=1; }; done
+for f in "$@"; do [ -e "$f" ] || [ -e "$wt/$f" ] || { echo "FAIL named file missing: $f"; fail=1; }; done
+if [ -n "$base" ]; then
+  out=$("$(dirname "$0")/commit_msg_check.sh" --range "$base..$tip" "$wt") ||
+    { printf '%s\n' "$out" | sed 's/^/FAIL commit message: /'; fail=1; }
+fi
 echo "checked $(TZ="${KIT_TZ:-America/New_York}" date '+%-I:%M %p %Z') result=$([ $fail = 0 ] && echo PASS || echo FAIL)"
 exit $fail

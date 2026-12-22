@@ -8,18 +8,26 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | `block_large_reads.py` | Hook that blocks reading a file over 256 KB whole; says to grep, then read a range | Installed once; runs on every read and shell call |
 | `run_hook_tests.py` | Replays 54 sample calls through the hook | After installing or editing the hook |
 | `ctxbudget.py` | Word budgets and freshness for STATE.md, prompts, rule files, result packets (`packet`) and reviews (`review`); moves old log lines to an archive | Every restart; every close and review; Friday cleanup |
-| `decisions.py` | The decision register: add, answer by id, digest, apply defaults, sweep | Every question; daily digest |
+| `stamp.sh` | Prints the time now in `KIT_TZ`; take every time stamp you write from it | STATE.md Updated, brief headers |
+| `log_line.sh` | Appends one stamped line to LOG.md | Every LOG.md line |
+| `planning_precommit.sh` | Pre-commit hook for a planning repository: STATE.md passes `ctxbudget.py check`, and no staged STATE.md, LOG.md or brief has a stamp ahead of the clock (`ctxbudget.py stamps`) | Installed once as the planning repository's `pre-commit` hook |
+| `decisions.py` | The decision register: add, answer by id, digest, apply defaults, sweep. In a planning repository it follows `decisions/REGISTER` to the product register in force, and it refuses a missing or empty register | Every question; daily digest |
 | `affected_tests.sh` | Test files a change needs, worked out from the diff | Every slice |
 | `gate.sh` | The full local gate (pytest, unittest or your own command, set in `tests/gate.conf`), with flaky tests run alone and last | Once per batch or end of day |
 | `gate_chain.sh` | Runs gates detached, one at a time, skipping finished ones | Any long run |
 | `wait_for_done.sh` | Waits for a line in a file or for a process, at no token cost | Waiting on a gate |
 | `gate_failures.py` | Which test files fail gates most; quarantine candidates | Friday |
-| `check_close.sh` | The mechanical check of a "done": commit, clean tree, log, named files, and with `--packet` the result packet's size | Every close |
+| `check_close.sh` | The mechanical check of a "done": commit, clean tree, log, named files, with `--packet` the result packet's size, and with `--base` repeated commit subjects | Every close |
+| `commit_msg_check.sh` | Refuses a commit whose subject is already in the branch's history, the mark of a reused message file; `--range` checks a slice (used by `check_close.sh --base`). A repeat of a commit on another branch is not caught | Installed once as the `commit-msg` hook; every close |
 | `lane_close.sh` | Writes the one machine-readable close line, with the tokens the slice used; `START` marks where a slice begins | Start and end of every slice |
 | `session_tokens.py` | Tokens the Claude Code and Codex sessions in one folder used since a time | Called by `lane_close.sh`; any time you want a count |
 | `lane_rm.sh` | Deletes temp files inside a lane's own folder only | Instead of `rm` |
 | `watch_lane.sh` | Wakes on a close line or on a dialog needing a person | After every lane restart |
 | `restart_lane_if_idle.sh` | Restarts a pane only if it is idle with no dialog open | Restarts and timers |
+| `send_when_idle.sh` | Waits until a pane is idle with no dialog open, then types a prompt, or with `clear` restarts it | Scheduled reports; `coord_reset.sh` |
+| `context_meter.py` | Claude Code status line: shows the context share and records it per session for the hook | Installed once as the `statusLine` command |
+| `context_reset_hook.py` | After-tool-call hook: in the coordinator's pane only, at the reset line (default 50 percent), tells the coordinator to hand off and run `coord_reset.sh` | Installed once as a `PostToolUse` hook with `--coordinator-pane SESSION:WINDOW` |
+| `coord_reset.sh` | The coordinator's reset: refuses a handoff that is stale, over budget or uncommitted, then clears the session when idle and pastes `prompts/coordinator-restart.txt` | When the hook says so, or the owner asks |
 | `restart_at_reset.sh` | Arms a systemd timer for just after a usage reset | Before you leave the machine |
 | `morning_report.py` | Overnight summary with tokens per lane (and cost, with `--prices`), ending in a numbered "Needs you" list | Every morning (cron) |
 | `usage_pace.py` | Weekly usage against a straight-line plan, with a lane suggestion | Monday; slice boundaries |

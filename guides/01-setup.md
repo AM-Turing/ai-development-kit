@@ -197,6 +197,16 @@ for L in a b c; do
 done
 ```
 
+Install the two commit checks in the planning repository. Each hook file calls the kit's script and does nothing if the script is missing:
+
+```bash
+printf '%s\n' '#!/bin/sh' 'check="$(git rev-parse --show-toplevel)/tools/planning_precommit.sh"' '[ -x "$check" ] || exit 0' 'exec "$check"' > .git/hooks/pre-commit
+printf '%s\n' '#!/bin/sh' 'check="$(git rev-parse --show-toplevel)/tools/commit_msg_check.sh"' '[ -x "$check" ] || exit 0' 'exec "$check" "$1"' > .git/hooks/commit-msg
+chmod +x .git/hooks/pre-commit .git/hooks/commit-msg
+```
+
+The pre-commit check stops a commit when `STATE.md` is over its word budget, or when `STATE.md`, `LOG.md` or a brief has a time stamp ahead of the clock. Take times from `tools/stamp.sh` and write log lines with `tools/log_line.sh`. The commit-msg check stops a commit whose first line repeats one already in the branch.
+
 Why: one planning repository can serve several products that depend on each other. The coordinator uses `PROJECTS.md` to name the other products a change affects before it merges. The lane table is where the coordinator looks up each lane's pane, tool and brief, instead of guessing from pane titles; a wrong pane title once sent one previous project's lane another lane's work. Each restart prompt carries the full path to its lane's brief, because a lane works inside its own copy of the product and cannot find the planning repository on its own.
 
 ### C2. Decide who decides what
@@ -223,11 +233,21 @@ Why: each lane gets its own copy of the code, its own branch and its own temp fo
 The usual setup is Claude Code as coordinator and lanes, with Codex as the outside reviewer. The inverse (Codex building, Claude reviewing) uses the same files. Launch each session with the model set in the command:
 
 ```bash
-tmux send-keys -t dev:coord "cd ~/projects/planning && claude --model opus" Enter
+tmux send-keys -t dev:coord "cd ~/projects/planning && KIT_COORDINATOR_PANE=dev:coord claude --model opus" Enter
 tmux send-keys -t dev:lane-a "cd ~/projects/wt/lane-a && claude --model sonnet" Enter
 ```
 
 Why: the model set in the launch command is the model that runs. Asking for a model inside the prompt drifted on a previous project.
+
+For Claude Code, add the context meter once per machine as the status line in `~/.claude/settings.json`, with the absolute path to the planning repository:
+
+```json
+"statusLine": {"type": "command", "command": "python3 -I /home/YOU/projects/planning/tools/context_meter.py"}
+```
+
+With the meter in place and `KIT_COORDINATOR_PANE` set, the coordinator resets itself at 50 percent of its context window, after it has written and committed its handoff. `adapters/claude-code/README.md` explains how.
+
+Why: a coordinator that ran until Claude Code compacted it lost detail it had never written down. A reset rule that lived only in a sentence was missed.
 
 ### C5. Pick your decision window and morning report time
 

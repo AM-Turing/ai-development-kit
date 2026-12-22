@@ -30,6 +30,10 @@ Who decides what (the kind sets the owner):
   coordinator wording, process, test-only                    (recorded as "operator may reverse")
 
 Common flags: --register PATH (default decisions/register.jsonl), --dir PATH for detail files.
+A planning repository keeps no register of its own: its decisions/REGISTER file holds one line, the
+path (from the repository root) of the product register in force, and every command uses that.
+Every command but add refuses a missing or empty register (exit 2), so "0 open" is never read from
+the wrong file.
 Times are local wall-clock in KIT_TZ (default America/New_York). Standard library only.
 """
 import argparse
@@ -136,7 +140,7 @@ def cmd_add(o, reg):
          "default_if_no_answer": default, "recommendation": o.rec, "options": o.option or [],
          "assumes": o.assumes or [], "impact": o.impact, "decided_at": None, "decision": None,
          "decided_by": None, "blocks": o.blocks or [], "supersedes": [], "superseded_by": [],
-         "detail": f"{o.dir}/{next_id(reg)}.md"}
+         "detail": f"{o.detail_ref}/{next_id(reg)}.md"}
     if owner == "coordinator":
         x.update(decided_at=ts(asked), decision=o.rec, decided_by="coordinator (operator may reverse)")
     if o.decided:  # a decision already made elsewhere, recorded so the register lists what is in force
@@ -147,7 +151,7 @@ def cmd_add(o, reg):
         x["source"] = o.source
     reg.append(x)
     Path(o.dir).mkdir(parents=True, exist_ok=True)
-    Path(x["detail"]).write_text(detail_text(x), encoding="utf-8")
+    (Path(o.dir) / f"{x['id']}.md").write_text(detail_text(x), encoding="utf-8")
     print(f"{x['id']} {x['status']} owner={owner} default={default} answer_by={answer_by or 'n/a'}")
 
 
@@ -295,8 +299,8 @@ def cmd_validate(o, reg):
 
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--register", default="decisions/register.jsonl")
-    ap.add_argument("--dir", default="decisions")
+    ap.add_argument("--register", help="default: the path in decisions/REGISTER, else decisions/register.jsonl")
+    ap.add_argument("--dir", help="default: the register's folder")
     ap.add_argument("--now", help="pretend the time is 'YYYY-MM-DD HH:MM' (tests, reports)")
     sp = ap.add_subparsers(dest="cmd", required=True)
     a = sp.add_parser("add")
@@ -336,8 +340,40 @@ def build_parser():
     return ap
 
 
+POINTER = Path("decisions/REGISTER")
+NO_REGISTER = ("{what}. Each product keeps its decisions in its own repository (see PROJECTS.md). In a planning "
+               "repository, put the product register's path in decisions/REGISTER, or pass --register PATH.")
+
+
+def resolve(o) -> str | None:
+    """Fill in o.register, o.dir (where detail files are written) and o.detail_ref (the folder stored in each
+    entry, relative to the register's own repository). Returns a refusal, or None."""
+    via = None
+    if not o.register:
+        if POINTER.is_file():
+            via = POINTER.read_text(encoding="utf-8").strip()
+            o.register = via
+        else:
+            o.register = "decisions/register.jsonl"
+    if o.dir:
+        o.detail_ref = o.dir
+    else:
+        o.dir = str(Path(o.register).parent)
+        o.detail_ref = Path(o.register).parent.name if via else o.dir
+    p = Path(o.register)
+    if o.cmd != "add" and (not p.is_file() or not p.read_text(encoding="utf-8").strip()):
+        state = "is missing" if not p.is_file() else "has no decisions"
+        where = f" (named in {POINTER})" if via else ""
+        return NO_REGISTER.format(what=f"The register {o.register}{where} {state}")
+    return None
+
+
 def main(argv=None) -> int:
     o = build_parser().parse_args(argv)
+    refusal = resolve(o)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
     reg = load(o.register)
     fn = globals()["cmd_" + o.cmd]
     rc = fn(o, reg) or 0

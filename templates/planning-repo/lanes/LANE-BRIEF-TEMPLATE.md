@@ -1,6 +1,7 @@
 <!-- Lane brief. Fill the CAPITALS, keep it under 40 lines, save it as lanes/LANE/BRIEF.md.
      Do not restate shell or delete rules: the hook enforces them for the lane and its workers.
-     Do not paste test lists a script can produce. -->
+     Do not paste test lists a script can produce.
+     TIME DATE come from tools/stamp.sh, never from memory; the pre-commit hook refuses a header ahead of the clock. -->
 
 **Brief TIME DATE for lane LANE: slice SLICE_ID**
 

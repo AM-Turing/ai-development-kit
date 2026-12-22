@@ -9,7 +9,7 @@ Accept nothing on a report alone. Agents write plausible text; only tool output 
 
 1. Read the close line: `tail -n 1 $LANE_ROOT/LANE/status.log`. Read the result packet at the top of the brief.
 2. Mechanical check:
-   `tools/check_close.sh --packet PLANNING/lanes/LANE/BRIEF.md WORKTREE BRANCH TIP LOG FILES...`
+   `tools/check_close.sh --packet PLANNING/lanes/LANE/BRIEF.md --base BASE WORKTREE BRANCH TIP LOG FILES...` (BASE: the commit the brief says to start from; FILES relative to WORKTREE)
    Pass every file the close names. Any FAIL sends the slice back with the FAIL lines quoted. An over-long packet goes back to be cut, not read.
    Note the token fields on the close line. A slice that used several times the tokens of similar slices goes in the digest with the reason, if you can see one.
 3. Read the source diff by hand: `git -C WORKTREE diff BASE TIP -- src/`. Read security, concurrency, transport and data changes line by line. Spend your time here; step 2 already did the mechanical checks.
@@ -19,4 +19,4 @@ Accept nothing on a report alone. Agents write plausible text; only tool output 
 6. Wording changes: the close says the humanizer skill was used. Visible changes: build the BEFORE/AFTER pair, look at it, put it in the next digest; merge after approval.
 7. Record what the close raises with `tools/decisions.py add`.
 8. Result: write one line in `LOG.md` ("validated SLICE_ID at TIP: accepted / sent back: reason") and update the Lanes table in `STATE.md`.
-9. Restart the lane on its next slice with `tools/restart_lane_if_idle.sh`, then arm `tools/watch_lane.sh LANE PANE` with `setsid nohup`.
+9. Restart the lane on its next slice with `tools/restart_lane_if_idle.sh`, then run `tools/watch_lane.sh LANE PANE` as a background task of your session, so a close or an open dialog wakes you (with `setsid` it only sends a desktop notice).
