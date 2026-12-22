@@ -9,7 +9,7 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | `ctxbudget.py` | Word budgets and freshness for STATE.md, prompts and rule files; moves old log lines to an archive | Every restart; Friday cleanup |
 | `decisions.py` | The decision register: add, answer by id, digest, apply defaults, sweep | Every question; daily digest |
 | `affected_tests.sh` | Test files a change needs, worked out from the diff | Every slice |
-| `gate.sh` | The full local gate, with flaky tests run alone and last | Once per batch or end of day |
+| `gate.sh` | The full local gate (pytest, unittest or your own command, set in `tests/gate.conf`), with flaky tests run alone and last | Once per batch or end of day |
 | `gate_chain.sh` | Runs gates detached, one at a time, skipping finished ones | Any long run |
 | `wait_for_done.sh` | Waits for a line in a file or for a process, at no token cost | Waiting on a gate |
 | `gate_failures.py` | Which test files fail gates most; quarantine candidates | Friday |

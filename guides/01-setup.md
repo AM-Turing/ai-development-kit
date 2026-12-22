@@ -51,6 +51,8 @@ Why: an instruction like "never touch production" is a request to the model. A m
 
 ## Part B: a new project (solo track)
 
+Moving a project you already have onto the kit? Do Part D in place of B2, B6 and B7.
+
 ### B1. Write what it is, before any code
 
 Create `docs/SCOPE.md` with three things: one paragraph on what the product is and is not; who it is for (private tool, product, or public open source); and a NOW / LATER / NEVER list with the first release under NOW.
@@ -114,7 +116,7 @@ python3 tools/module_health.py src --write-baseline tests/module_health_baseline
 
 For a web product, also run `python3 tools/page_budget.py PATH_TO_ASSETS` and note the numbers.
 
-Why: an agent works best on files it can read whole. Budgets checked by a script stop growth while it is cheap; the baseline means existing large files do not fail the check, only growth does.
+Why: an agent works best on files it can read whole. Budgets checked by a script stop growth while it is cheap; the baseline means existing large files do not fail the check, only growth does. On a new project the baseline is usually empty.
 
 ### B7. Make the gate run green on day one
 
@@ -122,7 +124,7 @@ Why: an agent works best on files it can read whole. Budgets checked by a script
 bash tools/gate.sh results/gate.md; tail -n 5 results/gate.md
 ```
 
-You should see a `DONE exit=0` line. Add any project-specific steps (type check, build) inside `tools/gate.sh` where it says `PROJECT-SPECIFIC`.
+You should see a `DONE exit=0` line. The defaults suit a pytest project. Settings and extra steps (type check, build) go in `tests/gate.conf`, never inside `tools/gate.sh`, because the kit replaces `tools/` when you update it.
 
 Why: the gate is the only "done" that counts. If it does not run on an empty project, it will not run on a busy one.
 
@@ -242,8 +244,87 @@ Why: a tool that has never run unattended will fail the first night you need it.
 
 ## Part D: moving an existing project onto the kit
 
-1. Run the installer. It keeps every file you already have and lists what it skipped. Merge `AGENTS.md` and `.claude/settings.json` by hand where you already had one.
-2. Write a fresh `STATE.md` from the template. Move your old handoff or status file to `archive/` and stop updating it.
-3. Start the decision register at D-001. Old decisions stay where they are, as history.
-4. Run `python3 tools/module_health.py src --write-baseline tests/module_health_baseline.json` so existing large files do not fail the check.
-5. Fill `tests/quarantine.txt` with any test you already know is timing-sensitive.
+An existing project already has habits the kit should fit around: its own test command, its own checks, maybe its own state record. Do these steps in place of B2, B6 and B7. The other Part B steps (B3 to B5 and B8 to B11) still apply.
+
+### D1. Install without overwriting anything
+
+```bash
+cd ~/projects/NAME
+~/ai-dev-kit/install_kit.sh product . --tools claude,codex --ci none
+```
+
+The installer lists every file it kept because one already existed. Merge those by hand: usually `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `.claude/settings.json` and any CI file. Leave `--ci` at `none` if the project already has CI.
+
+Why: your existing files hold decisions the kit cannot know about. The installer never overwrites them, so the merge is yours to make.
+
+### D2. Point the gate at your real test and lint commands
+
+Open `tests/gate.conf` and tell the gate how this project runs. (The installer adds it. A project set up with an older kit gets it, plus the newest tools, from `~/ai-dev-kit/install_kit.sh product . --update-tools`.)
+
+- `GATE_RUNNER=unittest` if the tests use `unittest` (look for `python3 -m unittest` in the README or test docs);
+- `GATE_PYTHONPATH=src` if the code lives under `src/` and is not installed in the environment;
+- `GATE_LINT_CMD="..."` with the project's own lint command, or `GATE_LINT_CMD=` to skip lint;
+- `GATE_RUNNER=custom` with `GATE_TEST_CMD="..."` if the project already has its own gate script. The kit then runs yours and records the result.
+
+Put extra steps (type check, build) in a `gate_extra` function in the same file, never inside `tools/gate.sh`. Then run it:
+
+```bash
+bash tools/gate.sh results/gate.md; tail -n 5 results/gate.md
+```
+
+The counts should match what the project's own test command reports. If every test file fails within seconds, the gate cannot import the code: check `GATE_PYTHONPATH` and `GATE_RUNNER` first. A long test suite can take an hour; start it detached with `tools/gate_chain.sh` (see `02-daily.md`).
+
+Why: the kit's defaults suit a new pytest project. An existing project's own test command is the one you already trust, so the gate wraps it and adds the summary, the quarantine handling and the `DONE` line the other tools read.
+
+### D3. Freeze the size of what is already there
+
+```bash
+python3 tools/module_health.py src --write-baseline tests/module_health_baseline.json
+```
+
+A large codebase can record hundreds of items over the limits (files over 600 lines, functions over 80). That is expected. The baseline records each one at its current size, and from then on the check fails only when a file or function is new and over the limit, or grows. Nothing fails today.
+
+Each Friday, pick the largest item on the list and give it a slice to split it. Rewrite the baseline after a split, so the smaller size becomes the new ceiling.
+
+Why: you cannot fix years of growth in one go, and a check that fails on day one gets switched off. Freezing the current sizes stops the problem getting worse while you shrink it a piece at a time.
+
+### D4. Keep your existing checks and list them
+
+If the project already has a pre-push hook, a lint baseline, a state check or a CI pipeline, keep them. Do not duplicate them with the kit's tools. Write them all into the "Checks that enforce these rules" table in `AGENTS.md`, with the command to run each one.
+
+Set the CI schedule to match where the project lives: weekly for business products on GitLab, none for personal products.
+
+Why: an agent follows the checks it knows about. A check missing from `AGENTS.md` gets skipped, and two checks that test the same thing differently send agents in circles.
+
+### D5. Decide where state lives
+
+If the project already has a state record that a hook or test checks, keep it as the source of truth. Use `STATE.md` as the short session note: what is in flight now, what waits on you, the next action, and a pointer to the checked record. Otherwise write a fresh `STATE.md` from the template and move the old handoff or status file to `archive/`.
+
+Why: two state files that both claim to be current will disagree within a day.
+
+### D6. Fill the test lists
+
+- `tests/standing_set.txt`: uncomment `tests/test_neutrality.py` and add any cheap guard tests you already run on every change.
+- `tests/quarantine.txt`: every test file you already know is timing-sensitive.
+- `tests/affected_rules.txt`: one line for each "when X changes, also run Y" habit you already have.
+
+If the project uses `unittest`, run a single test file by module name: `PYTHONPATH=src python3 -m unittest tests.test_NAME -q`.
+
+### D7. Store the private names
+
+```bash
+python3 tools/neutrality_scan.py add YOUR_HOSTNAME YOUR_USERNAME OLD_PRODUCT_NAMES
+PYTHONPATH=src python3 -m unittest tests.test_neutrality -v     # or: python3 -m pytest tests/test_neutrality.py
+```
+
+Then scan the history once: `python3 tools/neutrality_scan.py scan . --git-log .`. An existing project usually has a few to clean up.
+
+### D8. Fill in the Map in AGENTS.md
+
+Group the code by area, one line each, using the folder or file-name prefixes the project already has. Name the large documents agents should grep and never read whole.
+
+Why: in a big codebase an agent without a map reads files at random to find its bearings, which is the most expensive way to start a slice.
+
+### D9. Start the decision register
+
+Start at D-001. Old decisions stay where they are, as history. Record any rule that is still in force as a new decision that points at the old one.

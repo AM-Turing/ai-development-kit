@@ -76,6 +76,11 @@ class Scripts(unittest.TestCase):
         self.assertIn("ALL DONE", status.read_text())
         again = sh("bash", S / "gate_chain.sh", status, S / "gate.sh", cwd=self.repo, env={"GATE_LINT": "0"})
         self.assertEqual(again.returncode, 0)
+        self.assertNotIn("skip", status.read_text(), "a normal run must not skip on an old summary")
+        self.assertIn("ALL DONE", (self.t / "gate.status.prev").read_text())
+        self.assertTrue((self.t / "gate.md.prev").exists())
+        resumed = sh("bash", S / "gate_chain.sh", "--resume", status, S / "gate.sh", cwd=self.repo, env={"GATE_LINT": "0"})
+        self.assertEqual(resumed.returncode, 0)
         self.assertIn("skip", status.read_text())
         ok = sh("bash", S / "check_close.sh", self.repo, "main", self.tip, self.t / "gate.md.main")
         self.assertEqual(ok.returncode, 0, ok.stdout)
@@ -84,6 +89,50 @@ class Scripts(unittest.TestCase):
         self.assertEqual(sum(x.startswith("FAIL") for x in bad.stdout.splitlines()), 4, bad.stdout)
         gf = sh(sys.executable, S / "gate_failures.py", self.t / "gate.md")
         self.assertIn("gates: 1", gf.stdout)
+
+    def make_unittest_repo(self, conf):
+        r = self.t / "urepo"
+        (r / "src" / "app").mkdir(parents=True)
+        (r / "tests").mkdir()
+        (r / "src" / "app" / "__init__.py").write_text("")
+        (r / "src" / "app" / "core.py").write_text("def one():\n    return 1\n")
+        (r / "tests" / "__init__.py").write_text("")
+        ok = "import unittest\nfrom app import core\n\nclass T(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(core.one(), 1)\n"
+        (r / "tests" / "test_good.py").write_text(ok)
+        (r / "tests" / "test_slow.py").write_text(ok)
+        (r / "tests" / "quarantine.txt").write_text("tests/test_slow.py\n")
+        (r / "tests" / "gate.conf").write_text(conf)
+        return r
+
+    def test_gate_unittest_runner_with_src_layout_and_quarantine(self):
+        r = self.make_unittest_repo("GATE_RUNNER=unittest\nGATE_LINT_CMD=\n")
+        g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
+        summary = (r / "results" / "gate.md").read_text()
+        self.assertEqual(g.returncode, 0, summary + (r / "results" / "gate.md.main").read_text())
+        self.assertIn("Ran 2 tests", summary)
+        self.assertIn("quarantine tests/test_slow.py: OK", summary)
+        (r / "tests" / "test_bad.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_no(self):\n        self.fail()\n")
+        (r / "tests" / "test_broken.py").write_text("import nothing_here\n")
+        g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
+        summary = (r / "results" / "gate.md").read_text()
+        self.assertEqual(g.returncode, 1)
+        self.assertIn("FAIL tests/test_bad.py", summary)
+        self.assertIn("FAIL tests/test_broken.py", summary)
+        self.assertNotIn("FAIL tests/test_good.py", summary)
+        self.assertIn("DONE exit=1", summary)
+
+    def test_gate_custom_runner_and_bad_settings(self):
+        r = self.make_unittest_repo('GATE_RUNNER=custom\nGATE_TEST_CMD="python3 -m unittest discover -s tests"\nGATE_LINT_CMD=\n')
+        g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
+        self.assertEqual(g.returncode, 0, (r / "results" / "gate.md").read_text())
+        (r / "tests" / "gate.conf").write_text("GATE_RUNNER=custom\nGATE_LINT_CMD=\n")
+        g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
+        self.assertEqual(g.returncode, 1)
+        self.assertIn("needs GATE_TEST_CMD", (r / "results" / "gate.md").read_text())
+        (r / "tests" / "gate.conf").write_text("GATE_RUNNER=unittest\nGATE_LINT_CMD=\ngate_extra() {\n  false\n}\n")
+        g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
+        self.assertEqual(g.returncode, 1)
+        self.assertIn("FAIL extra steps", (r / "results" / "gate.md").read_text())
 
     def test_lane_close_rm_and_watch(self):
         r = sh("bash", S / "lane_close.sh", "a", "slice-1", "DONE", "abc123", env=self.env, check=True)
