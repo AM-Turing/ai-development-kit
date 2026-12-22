@@ -9,7 +9,9 @@
 # summary with a line starting DONE.
 # A normal run starts fresh: the previous status file and summaries are kept as *.prev and every
 # gate runs. --resume, after a crash, keeps them and skips each gate whose summary already has DONE.
-# One lock means one full gate at a time.
+# One lock means one full gate run at a time. A run started while another holds the lock writes a
+# "waiting" line naming the other run to the shared status file, waits, and only then moves the
+# old status and summaries to *.prev and starts.
 #
 # Why: anything that must outlive a session runs detached and writes a status file the next
 # session reads first. On a previous project, a planner waited 75 minutes on a signal that never came.
@@ -20,18 +22,26 @@ if [ $# -lt 2 ]; then echo "usage: gate_chain.sh [--resume] STATUS_FILE GATE_SCR
 STATUS="$1"; shift
 mkdir -p "$(dirname "$STATUS")"
 summary_of(){ echo "${GATE_SUMMARY_DIR:-$(dirname "$STATUS")}/$(basename "${1%.sh}").md"; }
+LOCK="${GATE_LOCK:-$STATUS.lock}"
+ts(){ TZ="${KIT_TZ:-America/New_York}" date '+%F %-I:%M:%S %p'; }
+# Hold the lock for the whole run. Gates get the lock file closed (9>&-), so if this chain is
+# killed the lock is free at once, even while a test process it started lingers.
+exec 9>"$LOCK"
+if ! flock -n 9; then
+  echo "$(ts) waiting: another gate run holds the lock ($(cat "$LOCK.owner" 2>/dev/null || echo "owner unknown")); this run (pid $$) starts when it ends. To stop that run: kill -- -PID" >> "$STATUS"
+  flock 9
+fi
+echo "pid $$ started $(ts)" > "$LOCK.owner"
 if [ $resume = 0 ]; then
   [ -f "$STATUS" ] && mv -f -- "$STATUS" "$STATUS.prev"
   for g in "$@"; do s=$(summary_of "$g"); [ -f "$s" ] && mv -f -- "$s" "$s.prev"; done
 fi
-LOCK="${GATE_LOCK:-$STATUS.lock}"
-ts(){ TZ="${KIT_TZ:-America/New_York}" date '+%F %-I:%M:%S %p'; }
 echo "$(ts) chain start pid $$ $([ $resume = 1 ] && echo "(resume) ")gates: $*" >> "$STATUS"
 for g in "$@"; do
   sum=$(summary_of "$g")
   if [ $resume = 1 ] && grep -q '^DONE' "$sum" 2>/dev/null; then echo "$(ts) skip $g (summary already DONE)" >> "$STATUS"; continue; fi
   echo "$(ts) start $g" >> "$STATUS"
-  flock "$LOCK" bash "$g" "$sum"; rc=$?
+  bash "$g" "$sum" 9>&-; rc=$?
   if ! grep -q '^DONE' "$sum" 2>/dev/null; then
     echo "$(ts) FAIL $g exit $rc, no DONE line; chain stops" >> "$STATUS"; echo "CHAIN STOPPED" >> "$STATUS"; exit 1
   fi

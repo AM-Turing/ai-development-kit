@@ -7,6 +7,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 KIT = pathlib.Path(__file__).resolve().parents[1]
@@ -89,6 +90,28 @@ class Scripts(unittest.TestCase):
         self.assertEqual(sum(x.startswith("FAIL") for x in bad.stdout.splitlines()), 4, bad.stdout)
         gf = sh(sys.executable, S / "gate_failures.py", self.t / "gate.md")
         self.assertIn("gates: 1", gf.stdout)
+
+    def test_gate_chain_waits_and_says_so(self):
+        status = self.t / "q.status"
+        slow = self.t / "slow_gate.sh"
+        slow.write_text('sleep 3; echo "DONE exit=0" > "$1"\n')
+        quick = self.t / "quick_gate.sh"
+        quick.write_text('echo "DONE exit=0" > "$1"\n')
+        first = subprocess.Popen(["bash", str(S / "gate_chain.sh"), str(status), str(slow)], cwd=self.repo)
+        for _ in range(50):
+            if status.exists() and "start" in status.read_text():
+                break
+            time.sleep(0.1)
+        second = sh("bash", S / "gate_chain.sh", status, quick, cwd=self.repo)
+        first.wait(timeout=30)
+        self.assertEqual(second.returncode, 0)
+        self.assertEqual(first.returncode, 0)
+        prev = (self.t / "q.status.prev").read_text()
+        self.assertIn("waiting: another gate run holds the lock (pid", prev)
+        self.assertIn("slow_gate.sh", prev, "the first run's lines are kept, not moved away mid-run")
+        self.assertIn("ALL DONE", prev)
+        self.assertIn("quick_gate.sh", status.read_text())
+        self.assertIn("ALL DONE", status.read_text())
 
     def make_unittest_repo(self, conf):
         r = self.t / "urepo"
