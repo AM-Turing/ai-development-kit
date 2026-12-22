@@ -32,8 +32,14 @@ UPDATED = re.compile(r"^Updated: (\d{4}-\d\d-\d\d \d\d:\d\d)", re.M)
 DATED = re.compile(r"^(\d{4})-(\d\d)-(\d\d)\b")
 
 
+WORD = re.compile(r"\w")
+LIST_NUMBER = re.compile(r"\d+[.)]")
+
+
 def words(s: str) -> int:
-    return len(s.split())
+    """Count real words: pieces with at least one letter or digit. Markdown table pipes, rules
+    (---), bullets (-), list numbers (1.) and dashes are not words."""
+    return sum(1 for piece in s.split() if WORD.search(piece) and not LIST_NUMBER.fullmatch(piece))
 
 
 def read(path) -> str:

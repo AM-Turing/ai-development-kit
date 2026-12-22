@@ -72,6 +72,16 @@ class CtxBudget(unittest.TestCase):
         self.assertIn("apostrophe", out)
         self.assertIn("newer than D-9", out)
 
+    def test_words_ignore_markdown_punctuation(self):
+        text = "| Role | Model |\n| --- | --- |\n| Coordinator | Opus |\n\n- one bullet\n1. step one -- done"
+        self.assertEqual(ctxbudget.words(text), 9)
+        p = self.d / "AGENTS.md"
+        p.write_text(text)
+        rc, out = run(ctxbudget.count, p, 9)
+        self.assertEqual(rc, 0, out)
+        rc, out = run(ctxbudget.count, p, 8)
+        self.assertEqual(rc, 1)
+
     def test_compact_moves_old_lines_only(self):
         log = self.d / "LOG.md"
         log.write_text("# Log\n2026-10-01 09:00 | old event\n2026-12-20 09:00 | new event\nnote\n")
