@@ -7,4 +7,5 @@ Read `AGENTS.md` first. It holds the priorities, the nonnegotiables and the slic
 - Never open a question dialog while other sessions run. Ask in text.
 - Before ending any turn that changed state, update `STATE.md` and run `python3 tools/ctxbudget.py check STATE.md`.
 
+@AGENTS.md
 <!-- Keep this file under 200 words. Anything that applies to every agent belongs in AGENTS.md. -->
