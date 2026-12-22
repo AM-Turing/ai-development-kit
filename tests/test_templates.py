@@ -27,7 +27,7 @@ class NeutralityTemplate(unittest.TestCase):
     def test_unittest_discovers_it_and_skips_with_a_reason_when_empty(self):
         r = self.unittest_run()
         self.assertIn("Ran 1 test", r.stderr)
-        self.assertIn("no names stored yet", r.stderr)
+        self.assertIn("no names stored", r.stderr)
 
     def test_unittest_passes_clean_and_fails_on_a_stored_name(self):
         subprocess.run([sys.executable, "tools/neutrality_scan.py", "--digests", "tests/neutral_name_digests.json",

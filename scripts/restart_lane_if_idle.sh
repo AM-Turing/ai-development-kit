@@ -18,8 +18,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 ts(){ TZ="${KIT_TZ:-America/New_York}" date '+%F %-I:%M %p'; }
 pats(){ grep -Ev '^(#|$)' "$here/$1"; }
 tail15(){ "$TM" capture-pane -p -J -t "$P" -S -40 2>/dev/null | grep -v '^\s*$' | tail -15; }
+# The working indicator sits just above the input box, so only the bottom lines count as busy:
+# an old "esc to interrupt" further up is leftover output, not a running agent.
+busy(){ printf '%s\n' "$1" | tail -6 | grep -Eq -e "$(pats busy_patterns.txt)"; }
 screen=$(tail15) || { echo "$(ts) $P pane gone" >> "$LOG"; exit 2; }
-if printf '%s\n' "$screen" | grep -Eq -e "$(pats busy_patterns.txt)"; then
+if busy "$screen"; then
   echo "$(ts) $P busy, left alone" >> "$LOG"; exit 0; fi
 if printf '%s\n' "$screen" | grep -Eq "[Uu]sage limit reached|hit your [^ ]+ limit"; then
   echo "$(ts) $P still shows a usage-limit line; sending continue" >> "$LOG"
@@ -31,10 +34,12 @@ if printf '%s\n' "$screen" | grep -Eq -e "$(pats dialog_patterns.txt)"; then
 "$TM" send-keys -t "$P" C-u
 "$TM" send-keys -t "$P" -l "${CLEAR_CMD:-/clear}"; "$TM" send-keys -t "$P" Enter
 sleep "${CLEAR_WAIT:-10}"
-"$TM" load-buffer -b agent-restart "$PROMPT_FILE"
-"$TM" paste-buffer -d -b agent-restart -t "$P"; sleep 1; "$TM" send-keys -t "$P" Enter
+# Paste without the file's trailing newline, as a bracketed paste (-p), so the agent's input box
+# receives the whole prompt as one paste and only the Enter below submits it.
+"$TM" set-buffer -b agent-restart -- "$(cat -- "$PROMPT_FILE")"
+"$TM" paste-buffer -d -p -b agent-restart -t "$P"; sleep 1; "$TM" send-keys -t "$P" Enter
 sleep "${START_WAIT:-5}"
-if ! tail15 | grep -Eq -e "$(pats busy_patterns.txt)"; then
+if ! busy "$(tail15)"; then
   "$TM" send-keys -t "$P" Enter
   echo "$(ts) $P did not start; pressed Enter once more" >> "$LOG"
 fi

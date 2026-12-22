@@ -41,11 +41,11 @@ Each guide has a Solo track (one agent session, small efforts) and a Multi-lane 
 
 ```bash
 # a product you ship on a private GitLab with CI pipelines enabled
-~/ai-dev-kit/install_kit.sh product ~/projects/my-product --tools claude,codex --ci gitlab
+"$KIT"/install_kit.sh product ~/projects/my-product --tools claude,codex --ci gitlab
 # a personal product on GitHub: no CI file
-~/ai-dev-kit/install_kit.sh product ~/projects/my-tool --tools claude,codex
+"$KIT"/install_kit.sh product ~/projects/my-tool --tools claude,codex
 # the planning repository that coordinates lanes across products
-~/ai-dev-kit/install_kit.sh planning ~/projects/planning --tools claude,codex
+"$KIT"/install_kit.sh planning ~/projects/planning --tools claude,codex
 ```
 
 The installer never overwrites a file that already exists, so you can run it again safely.
@@ -53,7 +53,7 @@ The installer never overwrites a file that already exists, so you can run it aga
 ## Check the kit itself
 
 ```bash
-cd ~/ai-dev-kit
+cd "$KIT"
 python3 -m unittest discover -s tests          # the kit's own tests
 python3 -I scripts/run_hook_tests.py scripts/block_bash_patterns.py
 bash scripts/preflight.sh                       # is this machine ready?

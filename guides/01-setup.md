@@ -6,19 +6,23 @@ Every step says what to do, why, and the exact command.
 
 ## Part A: your machine (once)
 
-### A1. Put the kit in its own git repository
+### A1. Put the kit in its own git repository, and note where it lives
+
+Keep the kit in a git repository of its own. If you cloned it, that is done. If you have it as a zip:
 
 ```bash
-cp -r ai-dev-kit ~/ai-dev-kit
-cd ~/ai-dev-kit && git init -q && git add . && git commit -qm "ai-dev-kit baseline"
+unzip ai-dev-kit.zip -d ~/dev && cd ~/dev/ai-dev-kit
+git init -q && git add . && git commit -qm "ai-dev-kit baseline"
 ```
+
+Wherever it lives, you point to it once with `KIT` in step A4. Every command in these guides uses `$KIT`.
 
 Why: the kit will change as each project teaches you something. With git, every lesson is a commit you can trace and undo.
 
 ### A2. Check the machine
 
 ```bash
-bash ~/ai-dev-kit/scripts/preflight.sh
+bash scripts/preflight.sh            # run from inside the kit folder
 loginctl enable-linger "$USER"
 ```
 
@@ -32,16 +36,17 @@ Install Claude Code and Codex CLI and sign in to both. Gemini CLI and a local mo
 
 Why: the reviewer should be a different model family from the builder. Different families miss different things, and on a previous project the outside reviewer found real defects in almost every first pass.
 
-### A4. Set two environment variables
+### A4. Set three environment variables
 
 Add these to `~/.bashrc`, then open a new terminal:
 
 ```bash
+export KIT=~/dev/ai-dev-kit            # where the kit repository lives (change to yours)
 export KIT_TZ=America/New_York        # every timestamp the kit writes uses this zone
 export LANE_ROOT=/tmp/agent-lanes      # each lane gets its own temp folder under here
 ```
 
-Why: scripts never guess your time zone or temp folder, so nothing machine-specific ends up hard-coded in them.
+Why: scripts never guess your time zone or temp folder, so nothing machine-specific ends up hard-coded in them. `KIT` lets every command in these guides work wherever you keep the kit.
 
 ### A5. Keep real secrets out of reach
 
@@ -66,9 +71,9 @@ If it could ever be public, treat it as public from the first commit: nothing pe
 ```bash
 mkdir -p ~/projects/NAME && cd ~/projects/NAME && git init -q -b main
 # Business products on GitLab (weekly CI):
-~/ai-dev-kit/install_kit.sh product . --tools claude,codex --ci gitlab
+"$KIT"/install_kit.sh product . --tools claude,codex --ci gitlab
 # personal product on GitHub (no CI):
-~/ai-dev-kit/install_kit.sh product . --tools claude,codex
+"$KIT"/install_kit.sh product . --tools claude,codex
 ```
 
 Add `gemini` to `--tools` if you will use Gemini here.
@@ -137,7 +142,7 @@ python3 -I tools/run_hook_tests.py tools/block_bash_patterns.py
 All cases must pass. Then:
 
 - Codex: start `codex` in the repository, trust the project, and approve the hook with `/hooks`.
-- Gemini: follow the check in `~/ai-dev-kit/adapters/gemini/README.md`.
+- Gemini: follow the check in `$KIT/adapters/gemini/README.md`.
 
 Why: the hook blocks the shell commands that were broken over and over on a previous project (here-docs, `sed -i`, `pkill -f`, deleting a path built from a variable) and tells the agent what to do instead, on the spot.
 
@@ -181,16 +186,18 @@ Do Part B for each product first. Then:
 
 ```bash
 mkdir -p ~/projects/planning && cd ~/projects/planning && git init -q -b main
-~/ai-dev-kit/install_kit.sh planning . --tools claude,codex
+"$KIT"/install_kit.sh planning . --tools claude,codex
 ```
 
 Fill in `PROJECTS.md`: each product, where it lives, which other products a change to it can break, and its CI rule. Fill in `lanes/lanes.conf`: one line per lane with its tmux pane, tool, model and brief file. Then make one restart prompt per lane:
 
 ```bash
-for L in a b c; do sed "s/LANE/$L/g" prompts/lane-restart.txt > prompts/lane-restart-$L.txt; done
+for L in a b c; do
+  sed -e "s|PLANNING|$PWD|g" -e "s/LANE/$L/g" prompts/lane-restart.txt > prompts/lane-restart-$L.txt
+done
 ```
 
-Why: one planning repository can serve several products that depend on each other. The coordinator uses `PROJECTS.md` to name the other products a change affects before it merges. The lane table means scripts never guess which lane is which; a wrong pane title once sent one previous project's lane another lane's work.
+Why: one planning repository can serve several products that depend on each other. The coordinator uses `PROJECTS.md` to name the other products a change affects before it merges. The lane table is where the coordinator looks up each lane's pane, tool and brief, instead of guessing from pane titles; a wrong pane title once sent one previous project's lane another lane's work. Each restart prompt carries the full path to its lane's brief, because a lane works inside its own copy of the product and cannot find the planning repository on its own.
 
 ### C2. Decide who decides what
 
@@ -250,16 +257,16 @@ An existing project already has habits the kit should fit around: its own test c
 
 ```bash
 cd ~/projects/NAME
-~/ai-dev-kit/install_kit.sh product . --tools claude,codex --ci none
+"$KIT"/install_kit.sh product . --tools claude,codex --ci none
 ```
 
-The installer lists every file it kept because one already existed. Merge those by hand: usually `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `.claude/settings.json` and any CI file. Leave `--ci` at `none` if the project already has CI.
+The installer lists every file it kept because one already existed. Merge those by hand: usually `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `.claude/settings.json` and any CI file. In `.gitignore`, the line that matters most is `/results/`: the gate writes several megabytes of logs there, and `git add -A` would commit them. Add `.claude/settings.local.json` too. Leave `--ci` at `none` if the project already has CI.
 
 Why: your existing files hold decisions the kit cannot know about. The installer never overwrites them, so the merge is yours to make.
 
 ### D2. Point the gate at your real test and lint commands
 
-Open `tests/gate.conf` and tell the gate how this project runs. (The installer adds it. A project set up with an older kit gets it, plus the newest tools, from `~/ai-dev-kit/install_kit.sh product . --update-tools`.)
+Open `tests/gate.conf` and tell the gate how this project runs. (The installer adds it. A project set up with an older kit gets it, plus the newest tools, from `$KIT/install_kit.sh product . --update-tools`.)
 
 - `GATE_RUNNER=unittest` if the tests use `unittest` (look for `python3 -m unittest` in the README or test docs);
 - `GATE_PYTHONPATH=src` if the code lives under `src/` and is not installed in the environment;
@@ -327,4 +334,9 @@ Why: in a big codebase an agent without a map reads files at random to find its 
 
 ### D9. Start the decision register
 
-Start at D-001. Old decisions stay where they are, as history. Record any rule that is still in force as a new decision that points at the old one.
+Start at D-001. Old decisions stay where they are, as history. Record each one still in force as a new decision that is already decided and points at the old one, so it never comes back as a question:
+
+```bash
+python3 tools/decisions.py add --kind process --title "Keep working while a decision is open" \
+  --rec "Only dependent work waits" --decided "Only dependent work waits" --decided-at 2026-11-22 --source OLD_ID
+```

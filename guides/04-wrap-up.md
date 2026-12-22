@@ -99,7 +99,7 @@ Why: a report written from measured numbers turns a vague "that went badly" into
 
 For each of the report's improvements, change the kit as well as the project:
 
-1. `cd ~/ai-dev-kit && git switch -c lessons-PROJECT`
+1. `cd "$KIT" && git switch -c lessons-PROJECT`
 2. Make the change in the right place: a script in `scripts/`, a rule in the hook, a line in a template, a step in a skill or a guide. Add or update a test in `tests/` for any script change.
 3. Run the kit's checks:
    ```bash
@@ -117,7 +117,7 @@ Why: a lesson that changes no file will be learned again on the next project, at
 
 ```bash
 mkdir -p archive/RELEASE
-git mv LOG.md archive/RELEASE/LOG.md && cp ~/ai-dev-kit/templates/product-repo/LOG.md LOG.md
+git mv LOG.md archive/RELEASE/LOG.md && cp "$KIT"/templates/product-repo/LOG.md LOG.md
 cp decisions/register.jsonl archive/RELEASE/register.jsonl
 ```
 

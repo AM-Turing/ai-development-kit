@@ -31,6 +31,17 @@ Once a day, at the time in `STATE.md`: `python3 tools/decisions.py expire` then 
 ## Apply answers
 The owner answers by id: `python3 tools/decisions.py reply "12 rec, 13 B, 14 hold"`. A short answer like "yes" or "both" with no id gets one question back: "which ids?".
 
+## Bring in decisions already made
+When a project moves onto the kit, record each older decision that is still in force, once, as decided. No question is opened and nothing goes in the digest:
+
+```
+python3 tools/decisions.py add --kind process --title "Keep working while a decision is open" \
+  --rec "Only work that depends on the open decision waits" \
+  --decided "Work continues; only dependent work waits" --decided-at 2026-11-22 --source ECO-D-101
+```
+
+Only decisions still in force. Superseded ones stay in the old record as history.
+
 ## Close loops
 - A permission prompt or a sign-in is a `process` decision, closed by whoever answers it, the same minute.
 - An answer that changes an earlier decision: add the new one, then `python3 tools/decisions.py supersede NEW OLD`.

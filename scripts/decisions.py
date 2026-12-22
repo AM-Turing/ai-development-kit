@@ -12,6 +12,9 @@ Register: decisions/register.jsonl (tools read it). Detail: decisions/D-NNN.md (
 Subcommands
   add      --title T --kind K --rec R [--option O ...] [--assumes A ...] [--impact I]
            [--answer-by "YYYY-MM-DD HH:MM"] [--default recommended|hold|TEXT] [--blocks B ...]
+           [--decided TEXT --decided-at DATE --decided-by WHO --source OLD_ID]
+           (--decided records a decision already made, e.g. when moving an existing project's
+            decisions in: it is stored as decided and never asked again)
   answer   ID TEXT [--by operator]      record an answer (TEXT "rec" means the recommendation)
   reply    "12 rec, 13 B, 14 hold"      answer several at once, by id, the way the digest asks
   withdraw ID [--why TEXT]
@@ -112,7 +115,9 @@ def detail_text(x) -> str:
             f"blocks: {', '.join(x['blocks']) or 'nothing else waits'}\n\n"
             f"## Recommended\n{x['recommendation']}\n\n## Options\n{opts}\n\n"
             f"## Impact\n{x['impact'] or '(not stated)'}\n\n"
-            f"## Not asked here (so a fast answer is safe)\n{assumes}\n\n## Answer\n(open)\n")
+            f"## Not asked here (so a fast answer is safe)\n{assumes}\n\n"
+            f"## Answer\n{x['decision'] or '(open)'}\n"
+            + (f"\nSource: {x['source']}\n" if x.get("source") else ""))
 
 
 def cmd_add(o, reg):
@@ -134,6 +139,12 @@ def cmd_add(o, reg):
          "detail": f"{o.dir}/{next_id(reg)}.md"}
     if owner == "coordinator":
         x.update(decided_at=ts(asked), decision=o.rec, decided_by="coordinator (operator may reverse)")
+    if o.decided:  # a decision already made elsewhere, recorded so the register lists what is in force
+        when = now_local(o.decided_at if len(o.decided_at or "") > 10 else f"{o.decided_at} 12:00") if o.decided_at else asked
+        x.update(status="decided", answer_by=None, asked_at=ts(when), decided_at=ts(when),
+                 decision=o.decided, decided_by=o.decided_by)
+    if o.source:
+        x["source"] = o.source
     reg.append(x)
     Path(o.dir).mkdir(parents=True, exist_ok=True)
     Path(x["detail"]).write_text(detail_text(x), encoding="utf-8")
@@ -298,6 +309,10 @@ def build_parser():
     a.add_argument("--answer-by")
     a.add_argument("--default")
     a.add_argument("--blocks", action="append")
+    a.add_argument("--decided", help="record a decision already made: the decision text (no question is opened)")
+    a.add_argument("--decided-at", help="when it was decided, 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'")
+    a.add_argument("--decided-by", default="operator")
+    a.add_argument("--source", help="where the original decision is recorded, e.g. an old decision id")
     b = sp.add_parser("answer")
     b.add_argument("id")
     b.add_argument("text")

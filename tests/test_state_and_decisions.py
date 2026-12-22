@@ -136,6 +136,22 @@ class Decisions(unittest.TestCase):
         self.assertEqual(a["decision"], "B: drop")
         self.assertEqual(b["decision"], "recommended: go")
 
+    def test_record_a_decision_already_made(self):
+        self.dec("--now", "2026-12-21 10:00", "add", "--title", "Keep working while a decision is open",
+                 "--kind", "process", "--rec", "only dependent work waits",
+                 "--decided", "Work continues; only dependent work waits", "--decided-at", "2026-11-22",
+                 "--source", "ECO-D-101")
+        self.dec("--now", "2026-12-21 10:00", "add", "--title", "Network listener needs TLS", "--kind", "safety",
+                 "--rec", "TLS by default", "--default", "hold", "--decided", "TLS by default, documented opt-out",
+                 "--decided-at", "2026-11-22 14:30", "--source", "governance 12")
+        a, b = self.rows()
+        self.assertEqual((a["status"], a["decided_at"], a["source"]), ("decided", "2026-11-22T12:00", "ECO-D-101"))
+        self.assertEqual((b["status"], b["owner"], b["answer_by"]), ("decided", "operator", None))
+        rc, out = self.dec("--now", "2026-12-21 18:00", "digest")
+        self.assertIn("Waiting on you (0)", out)
+        self.assertEqual(self.dec("validate")[0], 0)
+        self.assertIn("Source: governance 12", (self.d / "decisions" / "D-002.md").read_text())
+
     def test_validate_and_sweep(self):
         self.dec("--now", "2026-12-10 10:00", "add", "--title", "old ask", "--kind", "scope", "--rec", "x")
         rc, _ = self.dec("validate")

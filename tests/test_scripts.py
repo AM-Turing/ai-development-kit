@@ -111,7 +111,9 @@ class Scripts(unittest.TestCase):
         self.assertEqual(g.returncode, 0, summary + (r / "results" / "gate.md.main").read_text())
         self.assertIn("Ran 2 tests", summary)
         self.assertIn("quarantine tests/test_slow.py: OK", summary)
-        (r / "tests" / "test_bad.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_no(self):\n        self.fail()\n")
+        (r / "tests" / "test_bad.py").write_text(
+            "import sys, unittest\nsys.stderr.write('Ran 1 test in 0.000s\\n')\n"
+            "class T(unittest.TestCase):\n    def test_no(self):\n        self.fail()\n")
         (r / "tests" / "test_broken.py").write_text("import nothing_here\n")
         g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
         summary = (r / "results" / "gate.md").read_text()
@@ -120,6 +122,8 @@ class Scripts(unittest.TestCase):
         self.assertIn("FAIL tests/test_broken.py", summary)
         self.assertNotIn("FAIL tests/test_good.py", summary)
         self.assertIn("DONE exit=1", summary)
+        self.assertIn("Ran 4 tests", summary, "the suite's own count, not a test's printed output")
+        self.assertIn("HINT 1 failure(s) say package 'nothing_here' is missing", summary)
 
     def test_gate_custom_runner_and_bad_settings(self):
         r = self.make_unittest_repo('GATE_RUNNER=custom\nGATE_TEST_CMD="python3 -m unittest discover -s tests"\nGATE_LINT_CMD=\n')
@@ -172,6 +176,10 @@ class Scripts(unittest.TestCase):
         r = sh("bash", S / "restart_lane_if_idle.sh", "dev:a", prompt, log, env=env)
         self.assertEqual(r.returncode, 3)
         self.assertFalse(flog.exists(), "must not type into a pane with a dialog")
+        screen.write_text("old\nWorking (2s • esc to interrupt)\n" + "".join(f"line {i}\n" for i in range(8)) + "> \n")
+        r = sh("bash", S / "restart_lane_if_idle.sh", "dev:a", prompt, log, env=env)
+        self.assertIn("restarted", log.read_text(), "an old busy line above the bottom six is not busy")
+        log.unlink()
         screen.write_text("Working (12s • esc to interrupt)\n")
         self.assertEqual(sh("bash", S / "restart_lane_if_idle.sh", "dev:a", prompt, log, env=env).returncode, 0)
         self.assertIn("busy", log.read_text())
@@ -180,13 +188,25 @@ class Scripts(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         sent = flog.read_text()
         self.assertIn("/new", sent)
-        self.assertIn("load-buffer", sent)
+        self.assertIn("set-buffer", sent)
+        self.assertIn("paste-buffer -d -p", sent)
         self.assertIn("restarted", log.read_text())
 
     def test_restart_at_reset_dry_run(self):
-        r = sh("bash", S / "restart_at_reset.sh", "11:00pm", "/bin/true", env={"DRY_RUN": "1"}, check=True)
+        (self.repo / "tools").mkdir()
+        (self.repo / "tools" / "x.sh").write_text("#!/bin/bash\n")
+        (self.repo / "tools" / "x.sh").chmod(0o755)
+        missing = sh("bash", S / "restart_at_reset.sh", "11:00pm", "tools/nope.sh", env={"DRY_RUN": "1"}, cwd=self.repo)
+        self.assertEqual(missing.returncode, 2)
+        self.assertIn("not an executable file", missing.stdout)
+        r = sh("bash", S / "restart_at_reset.sh", "11:00pm", "tools/x.sh", "prompts/p.txt",
+               env={"DRY_RUN": "1", "LANE_ROOT": "/srv/lanes"}, cwd=self.repo, check=True)
         self.assertIn("systemd-run", r.stdout)
         self.assertIn("--on-calendar=", r.stdout)
+        self.assertIn(f"--working-directory={self.repo}", r.stdout)
+        self.assertIn(f"-- {self.repo}/tools/x.sh prompts/p.txt", r.stdout)
+        self.assertIn("--setenv=LANE_ROOT=/srv/lanes", r.stdout)
+        self.assertIn("--setenv=KIT_TZ=America/New_York", r.stdout)
 
     def test_morning_report(self):
         sh("bash", S / "lane_close.sh", "a", "s1", "DONE", "abc", env=self.env, check=True)
@@ -224,6 +244,17 @@ class Scripts(unittest.TestCase):
         self.assertNotIn("devbox01", r.stdout)
         m = sh(sys.executable, S / "aar_metrics.py", "--repo", self.repo, "--lane-root", self.lanes, check=True)
         self.assertIn("| Commits on main | 2 |", m.stdout)
+
+    def test_installer_warns_when_kept_gitignore_misses_results(self):
+        target = self.t / "existing"
+        target.mkdir()
+        (target / ".gitignore").write_text("__pycache__/\n")
+        r = sh("bash", KIT / "install_kit.sh", "product", target, "--tools", "claude", check=True)
+        self.assertIn("kept     .gitignore", r.stdout)
+        self.assertIn("does not ignore results/", r.stdout)
+        (target / ".gitignore").write_text("__pycache__/\n/results/\n")
+        r = sh("bash", KIT / "install_kit.sh", "product", target, "--tools", "claude", check=True)
+        self.assertNotIn("does not ignore results/", r.stdout)
 
     def test_every_shell_script_parses(self):
         for f in S.glob("*.sh"):

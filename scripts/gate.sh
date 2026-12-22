@@ -8,7 +8,8 @@
 # the environment. Defaults suit a new pytest project:
 #   GATE_RUNNER      pytest | unittest | custom          (default pytest)
 #   GATE_TEST_CMD    the whole test command, for GATE_RUNNER=custom (an existing project's own gate)
-#   GATE_LINT_CMD    lint command; empty skips lint     (default: ruff check . when ruff is installed)
+#   GATE_LINT_CMD    lint command; empty skips lint     (default: ruff check . without the kit's
+#                    own scripts, when ruff is installed)
 #   GATE_PYTHONPATH  added to PYTHONPATH                 (default: src when a src/ folder exists)
 #   TESTS_DIR (default tests), QUARANTINE (default tests/quarantine.txt), PYTEST_ARGS, GATE_CONF,
 #   GATE_LINT=0 skips the lint step.
@@ -31,7 +32,15 @@ if [ -n "$GATE_PYTHONPATH" ]; then  # made absolute, because quarantined unittes
   for p in "${parts[@]}"; do abs="${abs:+$abs:}$(realpath -m -- "$p")"; done
   export PYTHONPATH="$abs${PYTHONPATH:+:$PYTHONPATH}"
 fi
-if [ -z "${GATE_LINT_CMD+x}" ]; then command -v ruff >/dev/null 2>&1 && GATE_LINT_CMD="ruff check ." || GATE_LINT_CMD=; fi
+if [ -z "${GATE_LINT_CMD+x}" ]; then
+  GATE_LINT_CMD=
+  if command -v ruff >/dev/null 2>&1; then
+    # The kit's own scripts are not the project's code: the project's lint rules do not apply to them.
+    kit_rel=$(realpath --relative-to=. "$(cd "$(dirname "$0")" && pwd)")
+    kit_files=$(cd "$(dirname "$0")" && ls -- *.py 2>/dev/null | sed "s|^|$kit_rel/|" | paste -sd, -)
+    GATE_LINT_CMD="ruff check .${kit_files:+ --extend-exclude $kit_files}"
+  fi
+fi
 start=$(date +%s)
 rc=0
 mkdir -p "$(dirname "$sum")"
@@ -80,7 +89,8 @@ case $runner in
     # discover cannot leave files out, so quarantined files run here too; a failure in one of them
     # counts only if it also fails when run alone below.
     python3 -m unittest discover -s "$tests" > "$sum.main" 2>&1; r=$?
-    echo "main: $(grep -m1 -E '^Ran [0-9]+ tests?' "$sum.main") $(tail -n 1 "$sum.main")" >> "$sum"
+    # the last "Ran N tests" line is the suite's own; earlier ones can come from tests that run unittest themselves
+    echo "main: $(grep -E '^Ran [0-9]+ tests?' "$sum.main" | tail -n 1) $(tail -n 1 "$sum.main")" >> "$sum"
     mapfile -t main_fails < <(unittest_fails "$sum.main")
     [ $r -eq 0 ] || [ ${#main_fails[@]} -gt 0 ] || main_fails=("unittest-exit-$r") ;;
   custom)
@@ -91,6 +101,13 @@ case $runner in
     [ $r -eq 0 ] || [ ${#main_fails[@]} -gt 0 ] || main_fails=("custom-exit-$r") ;;
   *) echo "FAIL unknown GATE_RUNNER=$runner (use pytest, unittest or custom)" >> "$sum"; echo "DONE exit=1" >> "$sum"; exit 1 ;;
 esac
+
+# A package missing from the environment fails every test that imports it, which looks like a
+# broken codebase. Name each one, so the fix (install it) is obvious before anyone reads code.
+grep -ohE "No module named '[^']+'" "$sum.main" 2>/dev/null | sed -E "s/No module named '([^'.]+).*/\1/" | sort | uniq -c | sort -rn |
+  while read -r n mod; do
+    echo "HINT $n failure(s) say package '$mod' is missing: install it in this environment, or if it is this project's own code, check GATE_PYTHONPATH in tests/gate.conf" >> "$sum"
+  done
 
 for t in "${quarantined[@]}"; do
   if [ "$runner" = pytest ]; then

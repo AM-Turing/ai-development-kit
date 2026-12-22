@@ -84,6 +84,10 @@ done
 [ "$ci" = gitlab ] && put "$KIT/ci/gitlab-ci.yml" "$target/.gitlab-ci.yml"
 
 echo
+# A kept .gitignore may not know about the kit's output folders
+if [ -f "$target/.gitignore" ] && ! grep -qE '^/?results/?$' "$target/.gitignore"; then
+  echo "note     .gitignore does not ignore results/ (gate logs, several MB): add a line '/results/'"
+fi
 echo "$copied copied, $kept kept. Next steps: $KIT/guides/01-setup.md"
 if [ "$kind" = product ]; then
   echo "  1. Fill in the EDIT lines in AGENTS.md (priorities, nonnegotiables, models, map)."
