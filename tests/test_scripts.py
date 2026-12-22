@@ -64,6 +64,17 @@ class Scripts(unittest.TestCase):
         out = sh("bash", S / "affected_tests.sh", self.repo, self.base, self.tip, check=True).stdout.split()
         self.assertEqual(out, ["tests/test_money.py", "tests/test_other.py"])
 
+    def test_affected_tests_when_no_python_file_changed(self):
+        # A docs-only change once ended the script with exit 1 after part of its list
+        # (set -e with pipefail and an empty grep), skipping the rules and the standing set.
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs" / "guide.md").write_text("# Guide\n")
+        sh("git", "add", ".", cwd=self.repo, check=True)
+        sh("git", "commit", "-qm", "docs only", cwd=self.repo, check=True)
+        r = sh("bash", S / "affected_tests.sh", self.repo, self.tip, "HEAD")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.split(), ["tests/test_other.py"])
+
     @unittest.skipUnless(shutil.which("pytest") or subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True, check=False).returncode == 0,
                          "pytest not installed")
     def test_gate_chain_and_check_close(self):

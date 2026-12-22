@@ -17,7 +17,8 @@ cd "$wt"
 src=${SRC_DIR:-src} tests=${TESTS_DIR:-tests}
 changed=$(git diff --name-only "$base" "$tip")
 {
-  printf '%s\n' "$changed" | grep -E "^$src/.*\.py$" | while read -r f; do
+  # (grep finds nothing when no Python file changed; "|| true" keeps set -e with pipefail from ending the run)
+  { printf '%s\n' "$changed" | grep -E "^$src/.*\.py$" || true; } | while read -r f; do
     leaf=$(basename "$f" .py)
     [ "$leaf" = "__init__" ] && continue
     grep -lE "(^|[^A-Za-z0-9_])(import|from) [A-Za-z0-9_.]*\b${leaf}\b" "$tests"/test_*.py 2>/dev/null || true
@@ -27,7 +28,7 @@ changed=$(git diff --name-only "$base" "$tip")
   if [ -f "$tests/affected_rules.txt" ]; then
     grep -Ev '^(#|$)' "$tests/affected_rules.txt" | while IFS= read -r rule; do
       pat=${rule%% -> *} target=${rule##* -> }
-      if printf '%s\n' "$changed" | grep -qE -- "$pat"; then echo "$target"; fi
+      if grep -qE -- "$pat" < <(printf '%s\n' "$changed"); then echo "$target"; fi  # (no pipe: grep -q may exit before printf ends)
     done
   fi
   if [ -f "$tests/standing_set.txt" ]; then grep -Ev '^(#|$)' "$tests/standing_set.txt" || true; fi
