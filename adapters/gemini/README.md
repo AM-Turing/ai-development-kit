@@ -31,3 +31,7 @@ Gemini also reads skills in the shared Agent Skills format. If your version does
 ## Watchers and restarts
 
 Gemini clears with `/clear`. Its confirmation wording is in `tools/dialog_patterns.txt` as a best guess; when a prompt slips past a watcher, copy its exact text into that file.
+
+## Large reads
+
+`settings.json` also runs `tools/block_large_reads.py` before `read_file` and shell calls. It blocks reading a file over 256 KB whole (`KIT_READ_MAX_KB`) and tells the agent to search first. Gemini keeps no token log that `tools/session_tokens.py` can read, so Gemini lanes close without token counts.

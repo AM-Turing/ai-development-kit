@@ -8,6 +8,11 @@
 # the environment. Defaults suit a new pytest project:
 #   GATE_RUNNER      pytest | unittest | custom          (default pytest)
 #   GATE_TEST_CMD    the whole test command, for GATE_RUNNER=custom (an existing project's own gate)
+#   GATE_FAIL_REGEX  custom only: an extended regex whose first group names a failing test module
+#                    or file in the runner's output, for failures that are not unittest FAIL/ERROR
+#                    lines (a timeout, a crash). Bare names become tests/NAME.py.
+#   GATE_SUMMARY_REGEX custom only: the summary's "main:" line shows the last output line matching
+#                    it (default: the last line)
 #   GATE_LINT_CMD    lint command; empty skips lint     (default: ruff check . without the kit's
 #                    own scripts, when ruff is installed)
 #   GATE_PYTHONPATH  added to PYTHONPATH                 (default: src when a src/ folder exists)
@@ -21,13 +26,19 @@
 set -u
 sum=${1:?usage: gate.sh SUMMARY_FILE}
 conf=${GATE_CONF:-${TESTS_DIR:-tests}/gate.conf}
+# A typo in gate.conf (an unclosed quote) would silently drop every setting after it, so check first.
+if [ -f "$conf" ] && ! conf_err=$(bash -n "$conf" 2>&1); then
+  mkdir -p "$(dirname "$sum")"
+  printf 'FAIL %s is not valid bash, so no setting in it was used:\n%s\nDONE exit=1\n' "$conf" "$conf_err" > "$sum"
+  exit 1
+fi
 # shellcheck disable=SC1090
 [ -f "$conf" ] && . "$conf"
 tests=${TESTS_DIR:-tests}
 q=${QUARANTINE:-$tests/quarantine.txt}
 runner=${GATE_RUNNER:-pytest}
 if [ -z "${GATE_PYTHONPATH+x}" ]; then [ -d src ] && GATE_PYTHONPATH=src || GATE_PYTHONPATH=; fi
-if [ -n "$GATE_PYTHONPATH" ]; then  # made absolute, because quarantined unittest files run from inside $tests
+if [ -n "$GATE_PYTHONPATH" ]; then  # made absolute, so a test that changes directory still imports
   abs=; IFS=: read -r -a parts <<< "$GATE_PYTHONPATH"
   for p in "${parts[@]}"; do abs="${abs:+$abs:}$(realpath -m -- "$p")"; done
   export PYTHONPATH="$abs${PYTHONPATH:+:$PYTHONPATH}"
@@ -65,6 +76,19 @@ if [ -f "$q" ]; then
 fi
 is_quarantined(){ local t; for t in "${quarantined[@]}"; do [ "$t" = "$1" ] && return 0; done; return 1; }
 
+# Module names from GATE_FAIL_REGEX's first group, as tests/NAME.py unless already a path.
+regex_fails(){
+  [ -n "${GATE_FAIL_REGEX:-}" ] || return 0
+  python3 -c 'import os, re, sys
+pattern = re.compile(os.environ["GATE_FAIL_REGEX"], re.M)
+text = open(sys.argv[1], errors="replace").read()
+print("\n".join(sorted({m.group(1) for m in pattern.finditer(text) if m.group(1)})))' "$1" |
+    while read -r name; do
+      [ -n "$name" ] || continue
+      case $name in */*|*.py) echo "$name" ;; *) echo "$tests/$name.py" ;; esac
+    done
+}
+
 # unittest names a failing test "test_x (pkg.test_mod.Class.test_x)", or "test_mod
 # (unittest.loader._FailedTest.test_mod)" when the module did not import. Both become tests/test_mod.py.
 unittest_fails(){
@@ -96,8 +120,14 @@ case $runner in
   custom)
     [ -n "${GATE_TEST_CMD:-}" ] || { echo "FAIL GATE_RUNNER=custom needs GATE_TEST_CMD" >> "$sum"; echo "DONE exit=1" >> "$sum"; exit 1; }
     bash -c "$GATE_TEST_CMD" > "$sum.main" 2>&1; r=$?
-    echo "main: exit $r; last line: $(tail -n 1 "$sum.main" | cut -c1-160)" >> "$sum"
-    mapfile -t main_fails < <(unittest_fails "$sum.main")
+    if [ -n "${GATE_SUMMARY_REGEX:-}" ]; then
+      last=$(grep -E -- "$GATE_SUMMARY_REGEX" "$sum.main" | tail -n 1)
+    else
+      last=$(tail -n 1 "$sum.main")
+    fi
+    echo "main: exit $r; $(printf '%s' "$last" | cut -c1-200)" >> "$sum"
+    export GATE_FAIL_REGEX="${GATE_FAIL_REGEX:-}"
+    mapfile -t main_fails < <({ unittest_fails "$sum.main"; regex_fails "$sum.main"; } | sort -u)
     [ $r -eq 0 ] || [ ${#main_fails[@]} -gt 0 ] || main_fails=("custom-exit-$r") ;;
   *) echo "FAIL unknown GATE_RUNNER=$runner (use pytest, unittest or custom)" >> "$sum"; echo "DONE exit=1" >> "$sum"; exit 1 ;;
 esac
@@ -113,8 +143,8 @@ for t in "${quarantined[@]}"; do
   if [ "$runner" = pytest ]; then
     python3 -m pytest "$t" -q ${PYTEST_ARGS:-} > "$sum.q" 2>&1; r=$?
   else
-    mod=$(basename "$t" .py)
-    (cd "$tests" && python3 -m unittest "$mod") > "$sum.q" 2>&1; r=$?
+    # run exactly as discovery runs it, from the project root, so imports resolve the same way
+    python3 -m unittest discover -s "$tests" -p "$(basename "$t")" > "$sum.q" 2>&1; r=$?
   fi
   echo "quarantine $t: $(tail -n 1 "$sum.q" | sed 's/^=* *//; s/ *=*$//')" >> "$sum"
   [ $r -eq 0 ] || { echo "FAIL $t" >> "$sum"; rc=1; }

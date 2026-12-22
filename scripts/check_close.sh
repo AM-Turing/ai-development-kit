@@ -1,18 +1,29 @@
 #!/bin/bash
-# check_close.sh WORKTREE BRANCH TIP LOG [FILES...]
+# check_close.sh [--packet BRIEF] WORKTREE BRANCH TIP LOG [FILES...]
 # The mechanical half of accepting a lane's "done". Prints FAIL/WARN lines and exits 1 on any FAIL.
 # Read-only. It checks: the tip commit is on the branch, no tracked file is left modified, the
-# test log exists and ends in success, no tests were skipped without notice, and every file the
-# close names exists.
+# test log exists and ends in success, no tests were skipped without notice, every file the
+# close names exists, and with --packet, that the result packet at the top of BRIEF exists and is
+# under PACKET_MAX_WORDS words (default 300; a long packet costs every reader and hides the numbers).
 #
 # Why: agents report plausible text, not verified facts. On a previous project, this kind of check
 # caught "pins held" claims that were false, 12 screenshots that never existed, and tests that
 # skipped silently (ECO-D-107). A script does the checking so the strongest model's time goes to
 # reading the diff by hand, where the real defects were found.
 set -u
-if [ $# -lt 4 ]; then echo "usage: check_close.sh WORKTREE BRANCH TIP LOG [FILES...]" >&2; exit 2; fi
+packet=
+if [ "${1:-}" = --packet ]; then packet=${2:-}; shift 2 || true; fi
+if [ $# -lt 4 ]; then echo "usage: check_close.sh [--packet BRIEF] WORKTREE BRANCH TIP LOG [FILES...]" >&2; exit 2; fi
 wt=$1 br=$2 tip=$3 log=$4; shift 4
 fail=0
+if [ -n "$packet" ]; then
+  if [ -f "$packet" ]; then
+    out=$(python3 "$(dirname "$0")/ctxbudget.py" packet "$packet" --max-words "${PACKET_MAX_WORDS:-300}") ||
+      { printf '%s\n' "$out" | grep '^FAIL' | sed 's/^FAIL /FAIL packet: /'; fail=1; }
+  else
+    echo "FAIL packet file missing: $packet"; fail=1
+  fi
+fi
 git -C "$wt" cat-file -e "$tip^{commit}" 2>/dev/null || { echo "FAIL tip $tip does not exist"; fail=1; }
 git -C "$wt" merge-base --is-ancestor "$tip" "$br" 2>/dev/null || { echo "FAIL tip $tip is not on $br"; fail=1; }
 [ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ] || { echo "FAIL tracked files changed in $wt"; fail=1; }

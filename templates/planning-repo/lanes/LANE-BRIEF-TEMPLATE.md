@@ -26,8 +26,10 @@
 
 **Visible change:** BEFORE and AFTER shots at WIDTHS into SHOTS_FOLDER from demo data. (Delete if none.)
 
+**Start:** run `tools/lane_close.sh LANE SLICE_ID START` before anything else.
+
 **Limits:** stop at about 80 tool calls or when context passes about 140k, at a point where tests pass. Size the slice first; if reading it in will pass 100k, stop and say so. Never merge, push, tag, publish or touch anything live.
 
 **Decisions:** put them in the close in decision format. Do not ask and wait.
 
-**Close:** run `tools/lane_close.sh LANE SLICE_ID DONE|UNFINISHED|HOLD`, then write the result packet at the top of this file: tip commit, what changed per item, tests with counts, what was not run and why, decisions, other products affected, and `Usage: planner MODEL, workers MODEL, turns, peak context`. Then stop and wait.
+**Close:** run `tools/lane_close.sh LANE SLICE_ID DONE|UNFINISHED|HOLD`, then write the result packet (under 300 words) at the top of this file: tip commit, what changed per item, tests with counts, what was not run and why, decisions, other products affected, and `Usage: planner MODEL, workers MODEL, turns, peak context`. Then stop and wait.

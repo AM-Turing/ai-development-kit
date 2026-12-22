@@ -8,6 +8,7 @@ description: Use when starting, resuming or closing one slice of work (a single 
 A slice is the smallest change that can be built, tested, reviewed and released on its own.
 
 ## 1. Record where you are
+Run `tools/lane_close.sh LANE SLICE_ID START` (solo work uses lane `solo`). It marks where this slice's token count begins.
 Run `git status --short; git rev-parse --abbrev-ref HEAD; git rev-parse --short HEAD`. Note any uncommitted or untracked files and preserve them. Check you are in the worktree and on the branch the brief names. If not, stop and say so.
 
 ## 2. Read, in this order, and nothing else yet
@@ -41,6 +42,6 @@ Do not ask and wait. Record each question with `tools/decisions.py add` (recomme
 ## 9. Close
 1. Commit. Tree clean.
 2. `tools/lane_close.sh LANE SLICE_ID DONE` (or `UNFINISHED` or `HOLD`). Solo work uses lane `solo`.
-3. Write the result packet (`docs/templates/result.md`) at the top of the brief, or in chat when solo.
+3. Write the result packet (`docs/templates/result.md`) at the top of the brief, or in chat when solo. Keep it under 300 words: numbers and file names, no recap of the brief. The coordinator's check fails a longer one.
 4. Solo: rewrite `STATE.md`, add one line to `LOG.md`, run `python3 tools/ctxbudget.py check STATE.md`.
 5. Stop and wait. Do not start the next slice unasked.

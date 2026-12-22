@@ -1,6 +1,8 @@
 {
   "context": {
-    "fileName": ["AGENTS.md"]
+    "fileName": [
+      "AGENTS.md"
+    ]
   },
   "hooks": {
     "BeforeTool": [
@@ -11,6 +13,23 @@
             "name": "shell-habits",
             "type": "command",
             "command": "python3 -I \"$GEMINI_PROJECT_DIR\"/tools/block_bash_patterns.py",
+            "timeout": 10000
+          },
+          {
+            "name": "large-reads",
+            "type": "command",
+            "command": "python3 -I \"$GEMINI_PROJECT_DIR\"/tools/block_large_reads.py",
+            "timeout": 10000
+          }
+        ]
+      },
+      {
+        "matcher": "read_file",
+        "hooks": [
+          {
+            "name": "large-reads",
+            "type": "command",
+            "command": "python3 -I \"$GEMINI_PROJECT_DIR\"/tools/block_large_reads.py",
             "timeout": 10000
           }
         ]

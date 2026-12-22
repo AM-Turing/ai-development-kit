@@ -39,7 +39,7 @@ class NeutralityTemplate(unittest.TestCase):
         self.assertIn("docs/setup.md:1", r.stderr)
         self.assertNotIn("devbox01", json.dumps(r.stderr))
 
-    @unittest.skipUnless(subprocess.run([sys.executable, "-c", "import pytest"]).returncode == 0, "pytest not installed")
+    @unittest.skipUnless(subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True, check=False).returncode == 0, "pytest not installed")
     def test_pytest_also_runs_it(self):
         r = subprocess.run([sys.executable, "-m", "pytest", "-q", "tests"], cwd=self.repo, capture_output=True, text=True)
         self.assertIn("1 skipped", r.stdout)

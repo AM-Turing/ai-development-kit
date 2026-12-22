@@ -49,3 +49,18 @@ On a subscription the budget is a quota with a short window (hours) and a weekly
 - Stop at a clean close, never mid-slice at 100%.
 - Idle sessions stop; they never poll.
 - Retry a refused shared service from one place with spacing, never from every lane at once.
+
+## Effort, verbosity and what each slice costs
+
+Effort sets how much a model thinks, reads, checks and writes per turn, so it moves the bill and the wait more than any other setting. Benchmarks often quote a model at its maximum effort; that is not what a lane should run at. The kit sets these guards:
+
+| Guard | Where | What it stops |
+| --- | --- | --- |
+| Effort cap `maxEffortLevel: "xhigh"` | `.claude/settings.json` | A session, skill or subagent running at "max". Raise effort for a hard slice with `claude --effort high` (or `xhigh`); the cap still holds |
+| `CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000` | `.claude/settings.json`, `env` | One runaway reply. It cuts a reply off mid-way, so it is a safety net, not a way to make replies shorter |
+| `model_reasoning_effort = "medium"`, `model_verbosity = "low"` | `.codex/config.toml` | Codex thinking and writing more than a lane needs |
+| `tools/block_large_reads.py` | hook for Claude, Codex and Gemini | Reading a file over 256 KB whole. Search first, then read the part you need |
+| Packet and review word budgets | `tools/check_close.sh --packet`, `tools/ctxbudget.py review` | Result packets over 300 words and reviews over 800 words (150 per finding) |
+| Tokens on every close line | `tools/lane_close.sh`, `tools/morning_report.py` | Cost you only see at the end of the month |
+
+Before you move a role to a new model, run one real slice on the current model and the same slice on the new one, at the same effort. Compare the token fields on the two close lines, the time, and whether each close passed validation. Your own slice tells you more than a benchmark does.

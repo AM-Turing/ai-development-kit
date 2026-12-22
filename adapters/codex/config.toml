@@ -7,7 +7,11 @@
 sandbox_mode = "workspace-write"
 # Ask before anything outside the sandbox. Never use "never" with your own credentials loaded.
 approval_policy = "on-request"
+# Effort drives cost and wait more than anything else: keep the default for lanes, raise it per
+# session for a hard slice (codex -c model_reasoning_effort=high), never as the project default.
 model_reasoning_effort = "medium"
+# Shorter answers from models that support it (GPT-5 family). Code and commands are unaffected.
+model_verbosity = "low"
 
 [sandbox_workspace_write]
 network_access = false
@@ -21,3 +25,13 @@ type = "command"
 command = '/usr/bin/python3 -I "$(git rev-parse --show-toplevel)/tools/block_bash_patterns.py"'
 timeout = 10
 statusMessage = "Checking shell command"
+
+# Blocks reading a large file whole (cat of a file over KIT_READ_MAX_KB, default 256): search first.
+[[hooks.PreToolUse]]
+matcher = "^Bash$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = '/usr/bin/python3 -I "$(git rev-parse --show-toplevel)/tools/block_large_reads.py"'
+timeout = 10
+statusMessage = "Checking file size"

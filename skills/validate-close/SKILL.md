@@ -9,8 +9,9 @@ Accept nothing on a report alone. Agents write plausible text; only tool output 
 
 1. Read the close line: `tail -n 1 $LANE_ROOT/LANE/status.log`. Read the result packet at the top of the brief.
 2. Mechanical check:
-   `tools/check_close.sh WORKTREE BRANCH TIP LOG FILES...`
-   Pass every file the close names. Any FAIL sends the slice back with the FAIL lines quoted.
+   `tools/check_close.sh --packet PLANNING/lanes/LANE/BRIEF.md WORKTREE BRANCH TIP LOG FILES...`
+   Pass every file the close names. Any FAIL sends the slice back with the FAIL lines quoted. An over-long packet goes back to be cut, not read.
+   Note the token fields on the close line. A slice that used several times the tokens of similar slices goes in the digest with the reason, if you can see one.
 3. Read the source diff by hand: `git -C WORKTREE diff BASE TIP -- src/`. Read security, concurrency, transport and data changes line by line. Spend your time here; step 2 already did the mechanical checks.
 4. Rerun the tests yourself, detached, with a log:
    `tools/affected_tests.sh WORKTREE BASE TIP` and run each file listed. Check each file exists first.

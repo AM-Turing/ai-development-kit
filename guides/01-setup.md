@@ -241,6 +241,8 @@ crontab -e
 
 Cron does not read `~/.bashrc`, so the line spells out the time zone and the lane folder.
 
+To see a cost next to each lane's tokens, add `--prices "in=4,cached=0.4,out=20"`: dollars per million tokens for new input, cached input and output, from your vendor's price page. The numbers here are an example, not a quote. On a subscription the cost line is only a comparison between slices, not a bill.
+
 Why: questions batched into one sitting get better answers and cost you less. The morning report is generated from data and ends with a numbered "Needs you" list, so the first ten minutes of your day unblock the night's work.
 
 ### C6. Test the overnight tools once, unattended

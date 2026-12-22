@@ -3,6 +3,8 @@
 
 usage: morning_report.py --since "YYYY-MM-DD HH:MM" [--repo PATH ...] [--lane-root DIR]
                          [--status-dir DIR] [--register FILE] [--pane NAME=TMUX_PANE ...]
+                         [--prices "in=4,cached=0.4,out=20"]
+--prices (or KIT_PRICES) is dollars per million tokens; with it, the token lines show a cost.
 Read-only. Times are KIT_TZ (default America/New_York). Standard library only.
 
 Why: the first ten minutes of the day should unblock the night's work. On a previous project,
@@ -28,6 +30,26 @@ except Exception:  # pragma: no cover
     TZ = None
 HERE = Path(__file__).resolve().parent
 CLOSE = re.compile(r"CLOSE lane=(\S+) slice=(\S+) state=(\S+) tip=(\S+)")
+TOKENS = re.compile(r"tokens_(in|cached|out)=(\d+)")
+STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})")
+
+
+def prices(spec):
+    """'in=4,cached=0.4,out=20' (dollars per million tokens) as a dict, or None."""
+    if not spec:
+        return None
+    try:
+        return {k.strip(): float(v) for k, v in (x.split("=", 1) for x in spec.split(",") if x.strip())}
+    except ValueError:
+        return None
+
+
+def tokens_text(t, price):
+    text = f"in {t['in']:,}, cached {t['cached']:,}, out {t['out']:,}"
+    if price:
+        cost = sum(t[k] * price.get(k, 0.0) for k in t) / 1e6
+        text += f" (about ${cost:,.2f})"
+    return text
 
 
 def patterns():
@@ -63,9 +85,27 @@ def build(o, now):
             needs.append(f"{Path(repo).name}: push {ahead} commit(s) after checking the remote/VPN.")
     if o.lane_root and os.path.isdir(o.lane_root):
         out.append("\n## Lanes")
+        price = prices(o.prices)
+        night = {"in": 0, "cached": 0, "out": 0}
+        slices = []
         for status in sorted(glob.glob(os.path.join(o.lane_root, "*", "status.log"))):
             lane = Path(status).parent.name
-            closes = [m for m in map(CLOSE.search, Path(status).read_text().splitlines()) if m]
+            text = Path(status).read_text().splitlines()
+            closes = [m for m in map(CLOSE.search, text) if m]
+            lane_t = {"in": 0, "cached": 0, "out": 0}
+            for line in text:
+                stamp = STAMP.match(line)
+                if " CLOSE " not in line or not stamp or stamp.group(1) < since.strftime("%Y-%m-%dT%H:%M"):
+                    continue
+                found = dict(TOKENS.findall(line))
+                if found:
+                    t = {k: int(found.get(k, 0)) for k in lane_t}
+                    for k in lane_t:
+                        lane_t[k] += t[k]
+                    m = CLOSE.search(line)
+                    slices.append((t["out"], lane, m.group(2) if m else "?", t))
+            for k in night:
+                night[k] += lane_t[k]
             if not closes:
                 out.append(f"- {lane}: no close recorded")
                 continue
@@ -73,9 +113,15 @@ def build(o, now):
             when = mtime(status)
             idle = (now - when).total_seconds() / 3600
             out.append(f"- {lane}: last close {when:%-I:%M %p} slice={m.group(2)} state={m.group(3)} tip={m.group(4)}")
+            if any(lane_t.values()):
+                out.append(f"  tokens overnight: {tokens_text(lane_t, price)}")
             if idle > 1 and m.group(3) in ("DONE", "UNFINISHED"):
                 needs.append(f"Lane {lane} closed {m.group(3)} at {when:%-I:%M %p} and has sat {idle:.1f} h: "
                              "validate the close and restart it.")
+        if slices:
+            out.append(f"\nTokens overnight, all lanes: {tokens_text(night, price)}")
+            top = max(slices, key=lambda x: x[0])
+            out.append(f"Largest slice: {top[1]}/{top[2]}, {tokens_text(top[3], price)}")
     pat = patterns()
     for spec in o.pane:
         name, pane = spec.split("=", 1)
@@ -120,6 +166,8 @@ def main(argv=None) -> int:
     ap.add_argument("--status-dir")
     ap.add_argument("--register")
     ap.add_argument("--pane", action="append", default=[], help="NAME=TMUX_PANE, e.g. A=dev:lane-a")
+    ap.add_argument("--prices", default=os.environ.get("KIT_PRICES"),
+                    help="dollars per million tokens, e.g. in=4,cached=0.4,out=20")
     ap.add_argument("--now", help="pretend the time is 'YYYY-MM-DD HH:MM' (tests)")
     o = ap.parse_args(argv)
     now = (datetime.strptime(o.now, "%Y-%m-%d %H:%M") if o.now

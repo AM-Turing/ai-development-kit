@@ -13,6 +13,13 @@ Subcommands
           and no "newer than D-N" floor that lags the newest decision id named in STATE.
   words   FILE [--max-words N]
           Count words; with --max-words, exit 1 when over (use it on AGENTS.md, CLAUDE.md, briefs).
+  packet  FILE [--max-words 300]
+          Check the result or early-stop packet ("# Result: ..." or "# Early stop: ...") at the
+          top of a brief: it must exist and stay under the word budget. check_close.sh --packet
+          runs this.
+  review  FILE [--max-words 800] [--max-finding-words 150]
+          Check an outside review: total words, words per "# Finding" section, and the closing
+          "Review: MODEL EFFORT, N findings" line.
   measure FILE
           Size facts about any file: bytes, words, lines, longest line.
   compact LOG ARCHIVE_DIR [--keep-days 14]
@@ -100,6 +107,42 @@ def count(path, max_words) -> int:
     return report([f"{words(t)} words > {max_words}"] if words(t) > max_words else [], words(t))
 
 
+PACKET_START = re.compile(r"^# (Result|Early stop)\b")
+SECTION_END = re.compile(r"^(# |\*\*Brief |---\s*$)")
+FINDING = re.compile(r"^# Finding\b")
+REVIEW_LINE = re.compile(r"^Review: .*\d+ findings?", re.M)
+
+
+def packet(path, max_words) -> int:
+    """The packet runs from its heading to the next top-level heading, the brief's own first line,
+    or a --- rule. Template comments do not count."""
+    lines = read(path).split("\n")
+    start = next((i for i, x in enumerate(lines) if PACKET_START.match(x)), None)
+    if start is None:
+        return report(["no result packet: expected a '# Result: SLICE' or '# Early stop: SLICE' heading"], 0)
+    end = next((i for i in range(start + 1, len(lines)) if SECTION_END.match(lines[i])), len(lines))
+    body = re.sub(r"<!--.*?-->", "", "\n".join(lines[start:end]), flags=re.S)
+    n = words(body)
+    errs = [f"packet is {n} words > {max_words}: keep the numbers, move detail to a result file"] if n > max_words else []
+    return report(errs, n)
+
+
+def review(path, max_words, max_finding_words) -> int:
+    t = re.sub(r"<!--.*?-->", "", read(path), flags=re.S)
+    errs = []
+    if words(t) > max_words:
+        errs.append(f"{words(t)} words > {max_words}: findings only, no general advice")
+    lines = t.split("\n")
+    starts = [i for i, x in enumerate(lines) if FINDING.match(x)] + [len(lines)]
+    for a, b in zip(starts, starts[1:]):
+        n = words("\n".join(lines[a:b]))
+        if n > max_finding_words:
+            errs.append(f"line {a + 1}: finding is {n} words > {max_finding_words}")
+    if not REVIEW_LINE.search(t):
+        errs.append("missing the closing line 'Review: MODEL EFFORT, N findings (N blockers)'")
+    return report(errs, words(t))
+
+
 def measure(path) -> int:
     t = read(path)
     lines = t.split("\n")
@@ -155,6 +198,13 @@ def main(argv=None) -> int:
     w = sp.add_parser("words")
     w.add_argument("file")
     w.add_argument("--max-words", type=int)
+    pk = sp.add_parser("packet")
+    pk.add_argument("file")
+    pk.add_argument("--max-words", type=int, default=300)
+    rv = sp.add_parser("review")
+    rv.add_argument("file")
+    rv.add_argument("--max-words", type=int, default=800)
+    rv.add_argument("--max-finding-words", type=int, default=150)
     m = sp.add_parser("measure")
     m.add_argument("file")
     k = sp.add_parser("compact")
@@ -169,6 +219,10 @@ def main(argv=None) -> int:
         return prompt(o.file, o.max_words, o.state, o.id_prefix)
     if o.cmd == "words":
         return count(o.file, o.max_words)
+    if o.cmd == "packet":
+        return packet(o.file, o.max_words)
+    if o.cmd == "review":
+        return review(o.file, o.max_words, o.max_finding_words)
     if o.cmd == "measure":
         return measure(o.file)
     return compact(o.log, o.archive_dir, o.keep_days)

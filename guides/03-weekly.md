@@ -97,7 +97,13 @@ Why: CI is the weekly second opinion. It never blocks a merge, but it catches "w
 
 ### 6. Review the routing
 
-Look at which models ran this week (the `Usage:` line in each close). Anything on the strongest model that did not need it moves down a tier. A slice that needed two repair rounds on a mid model may have needed the strongest one.
+Look at which models ran this week (the `Usage:` line in each close) and what each slice cost (the token fields on its close line):
+
+```bash
+grep -h " CLOSE " $LANE_ROOT/*/status.log | grep -oE "lane=.*tokens_out=[0-9]+" | awk -F'tokens_out=' '{print $2, $0}' | sort -n | tail -n 5
+```
+
+Anything on the strongest model that did not need it moves down a tier. A slice that needed two repair rounds on a mid model may have needed the strongest one. A slice whose output tokens are several times its neighbors' usually ran at too high an effort, read too much, or wrote long reports: check which before changing the model.
 
 Why: the strongest tier costs several times the small one. Running tests or drafting docs on it is the most common avoidable cost in agent work.
 

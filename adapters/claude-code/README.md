@@ -7,7 +7,7 @@ Claude Code is fully supported. `install_kit.sh --tools claude` does all of this
 | File in your repo | What it does |
 | --- | --- |
 | `CLAUDE.md` | A short pointer to `AGENTS.md` plus the few Claude-only habits. Under 200 words. |
-| `.claude/settings.json` | Registers the shell-habit hook and sets permissions (below). |
+| `.claude/settings.json` | Registers the shell-habit and large-read hooks, caps effort and reply length, and sets permissions (below). |
 | `.claude/skills` | A link to `.agents/skills`, so Claude, Codex and Gemini share one copy of each skill. |
 
 ## The permissions, and why
@@ -16,7 +16,14 @@ Claude Code is fully supported. `install_kit.sh --tools claude` does all of this
 - Asks first: `git push` and `git tag`. Those reach other people.
 - Denied to the file tools: `.env`, keys and certificates. This is an accident guard, not a lock. A script the agent runs can still open those files. Keep real secrets out of any folder an agent can reach.
 
-If you already have a `.claude/settings.json`, the installer leaves it alone. Merge the `hooks` and `permissions` blocks by hand, then check the file still parses:
+## Cost guards, and why
+
+- `"maxEffortLevel": "xhigh"` lets a session use every effort level except "max". Higher effort means more thinking, reading and checking per turn, and those tokens are both the bill and the wait. Raise effort for one hard slice with `--effort high` or `--effort xhigh`; nothing gets past the cap, including a skill's or subagent's own `effort` setting.
+- `CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000` (in `env`) stops one runaway reply. A reply that hits it is cut off, so keep it generous.
+- The large-read hook (`tools/block_large_reads.py`, on Read and Bash) blocks reading a file over 256 KB from the top. The agent is told to grep first and then read a range. Change the limit with `KIT_READ_MAX_KB`.
+- Do not put `effortLevel` in `~/.claude/settings.json` expecting it to apply: Claude Code ignores that key in user settings for current models. Set a default in the project file or pass `--effort`.
+
+If you already have a `.claude/settings.json`, the installer leaves it alone, and `--update-tools` never touches it. Merge the `maxEffortLevel`, `env`, `hooks` and `permissions` blocks by hand, then check the file still parses:
 
 ```bash
 python3 -m json.tool .claude/settings.json > /dev/null && echo settings ok
@@ -41,7 +48,7 @@ tmux new-window -t dev -n coord "cd ~/projects/planning && claude --model opus"
 claude --permission-mode plan
 ```
 
-Effort is set with `/model` inside the session or with your Claude Code version's effort flag. Check `claude --help`, because these flags change.
+Set effort in the launch command too: `claude --model opus --effort high` for a hard slice. `/effort` changes it inside a session. The `CLAUDE_CODE_EFFORT_LEVEL` variable overrides both, so leave it unset unless you mean it.
 
 ## Clearing context
 

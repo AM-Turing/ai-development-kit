@@ -1,4 +1,8 @@
 {
+  "maxEffortLevel": "xhigh",
+  "env": {
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000"
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -7,6 +11,21 @@
           {
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/tools/block_bash_patterns.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/tools/block_large_reads.py",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/tools/block_large_reads.py",
             "timeout": 10
           }
         ]

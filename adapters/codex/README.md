@@ -44,3 +44,7 @@ If Codex's approval prompt wording in your version differs from the lines in `to
 ## Model names
 
 A previous projects routing table used four Codex models by tier (strongest for architecture and security, a mid model for building and review, one for screens, a small one for mechanical work). Model names change; keep them only in the Roles and models table of each `AGENTS.md`.
+
+## Cost guards
+
+`config.toml` keeps `model_reasoning_effort = "medium"` and sets `model_verbosity = "low"`, so answers are shorter on models that support it; code and commands are not shortened. Raise effort for one hard slice with `codex -c model_reasoning_effort=high`, never in the project file. A second hook runs `tools/block_large_reads.py` on every shell call and blocks a plain `cat` of a file over 256 KB (`KIT_READ_MAX_KB`), because Codex reads files through the shell.

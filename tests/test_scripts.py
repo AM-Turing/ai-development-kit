@@ -63,7 +63,7 @@ class Scripts(unittest.TestCase):
         out = sh("bash", S / "affected_tests.sh", self.repo, self.base, self.tip, check=True).stdout.split()
         self.assertEqual(out, ["tests/test_money.py", "tests/test_other.py"])
 
-    @unittest.skipUnless(shutil.which("pytest") or subprocess.run([sys.executable, "-c", "import pytest"]).returncode == 0,
+    @unittest.skipUnless(shutil.which("pytest") or subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True, check=False).returncode == 0,
                          "pytest not installed")
     def test_gate_chain_and_check_close(self):
         status = self.t / "gate.status"
@@ -137,6 +137,34 @@ class Scripts(unittest.TestCase):
         g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
         self.assertEqual(g.returncode, 1)
         self.assertIn("FAIL extra steps", (r / "results" / "gate.md").read_text())
+
+    def test_gate_custom_runner_fail_and_summary_regex(self):
+        runner = (
+            "import sys\n"
+            "print('----- failed module test_hang: timed out -----')\n"
+            "print('===== test_hang: timed out =====')\n"
+            "print('Modules: 3/3 finished, 1 failed; tests: 2')\n"
+            "print('Optional skips: docker')\n"
+            "sys.exit(1)\n")
+        r = self.make_unittest_repo(
+            'GATE_RUNNER=custom\nGATE_TEST_CMD="python3 run.py"\nGATE_LINT_CMD=\n'
+            "GATE_FAIL_REGEX='^===== (test_[A-Za-z0-9_]+): '\n"
+            "GATE_SUMMARY_REGEX='^Modules: '\n")
+        (r / "run.py").write_text(runner)
+        g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
+        summary = (r / "results" / "gate.md").read_text()
+        self.assertEqual(g.returncode, 1)
+        self.assertIn("FAIL tests/test_hang.py", summary)
+        self.assertNotIn("custom-exit", summary)
+        self.assertIn("main: exit 1; Modules: 3/3 finished, 1 failed", summary)
+
+    def test_gate_conf_with_a_bash_error_fails_loudly(self):
+        r = self.make_unittest_repo('GATE_RUNNER=custom\nGATE_PYTHONPATH=python3 run.py --x"\nGATE_LINT_CMD=\n')
+        g = sh("bash", S / "gate.sh", "results/gate.md", cwd=r)
+        summary = (r / "results" / "gate.md").read_text()
+        self.assertEqual(g.returncode, 1)
+        self.assertIn("is not valid bash", summary)
+        self.assertTrue(summary.rstrip().endswith("DONE exit=1"), summary)
 
     def test_lane_close_rm_and_watch(self):
         r = sh("bash", S / "lane_close.sh", "a", "slice-1", "DONE", "abc123", env=self.env, check=True)
