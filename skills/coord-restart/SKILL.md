@@ -7,7 +7,7 @@ description: Use when the coordinator must clear its context and resume, or afte
 
 Every check runs before `/clear` (or `/new`), never after. A broken prompt found after clearing costs the session.
 
-When: the owner asks, or the after-tool-call hook (`tools/context_reset_hook.py`) says the context has reached the reset line (50 percent unless the project sets `--at`). Finish the step you are on and start nothing new.
+When: the owner asks, or the after-tool-call hook (`tools/context_reset_hook.py`) says the context has reached the reset line (the percent AGENTS.md sets, passed to the hook as `--at`). Finish the step you are on and start nothing new.
 
 ## Before clearing
 1. Rewrite `STATE.md` from the template. Do not edit it in place. Move replaced lines to `LOG.md` with `tools/log_line.sh`; take the Updated time from `tools/stamp.sh`.

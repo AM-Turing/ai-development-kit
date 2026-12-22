@@ -9,6 +9,7 @@ STATE.md over its word budget. Stamps now come from a tool, and a check refuses 
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -169,6 +170,78 @@ class PreCommit(Case):
 
     def test_other_files_are_not_checked(self) -> None:
         self.assertEqual(0, self.commit("notes.md", f"{fmt(now() + timedelta(days=2))} planned\n").returncode)
+
+
+def brief(at: datetime) -> str:
+    return f"**Brief {at:%H:%M} {at:%Y-%m-%d} for lane a: slice X**\n\nbody\n"
+
+
+class RestartGate(Case):
+    """Lanes read their brief at restart, before any commit, so the restart refuses a brief stamped ahead of the clock."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.calls = self.root / "tmux-calls"
+        self.stub = self.root / "tmux"
+        self.stub.write_text(f'#!/bin/sh\necho "$@" >> "{self.calls}"\n')
+        self.stub.chmod(0o755)
+        self.brief = self.root / "lanes" / "a" / "BRIEF.md"
+        self.brief.parent.mkdir(parents=True)
+        self.prompt = self.root / "lane-restart-a.txt"
+        self.prompt.write_text(f"You are lane a. Read your brief at {self.brief}, then build it.\n")
+        self.log = self.root / "restart.log"
+
+    def restart(self) -> subprocess.CompletedProcess:
+        env = {**ENV, "TMUX_BIN": str(self.stub), "CLEAR_WAIT": "0", "START_WAIT": "0"}
+        return subprocess.run(["bash", str(HERE / "restart_lane_if_idle.sh"), "s:LANE", str(self.prompt), str(self.log)],
+                              capture_output=True, text=True, env=env)
+
+    def test_a_brief_stamped_ahead_is_refused_before_the_pane_is_touched(self) -> None:
+        self.brief.write_text(brief(now() + timedelta(minutes=15)))
+        done = self.restart()
+        self.assertEqual(5, done.returncode, done.stderr)
+        self.assertIn("ahead of the clock", done.stderr)
+        self.assertIn("NOT restarted", self.log.read_text())
+        self.assertFalse(self.calls.exists(), "the pane was touched")
+
+    def test_a_current_brief_restarts_the_lane(self) -> None:
+        self.brief.write_text(brief(now()))
+        done = self.restart()
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertIn("paste-buffer", self.calls.read_text())
+
+
+class WriteHook(Case):
+    """The PostToolUse hook checks a stamp when the file is written, not only when it is committed."""
+
+    def hook(self, path: Path) -> subprocess.CompletedProcess:
+        event = json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Write", "tool_input": {"file_path": str(path)}})
+        return subprocess.run([sys.executable, "-I", str(HERE / "stamp_on_write.py")], input=event, capture_output=True, text=True, env=ENV)
+
+    def test_a_brief_written_ahead_of_the_clock_is_reported(self) -> None:
+        path = self.root / "lanes" / "b" / "BRIEF.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(brief(now() + timedelta(minutes=15)))
+        done = self.hook(path)
+        self.assertEqual(2, done.returncode)
+        self.assertIn("ahead of the clock", done.stderr)
+
+    def test_a_brief_draft_and_a_log_are_checked_too(self) -> None:
+        for name, text in (("brief-a-X.md", brief(now() + timedelta(minutes=5))), ("LOG.md", f"{fmt(now() + timedelta(minutes=5))} | x | p\n")):
+            path = self.root / name
+            path.write_text(text)
+            with self.subTest(name=name):
+                self.assertEqual(2, self.hook(path).returncode)
+
+    def test_current_stamps_and_other_files_pass(self) -> None:
+        good = self.root / "STATE.md"
+        good.write_text(STATE.format(stamp=fmt(now())))
+        other = self.root / "notes.md"
+        other.write_text(f"{fmt(now() + timedelta(days=2))} | planned | p\n")
+        for path in (good, other):
+            with self.subTest(path=path.name):
+                done = self.hook(path)
+                self.assertEqual(0, done.returncode, done.stderr)
 
 
 if __name__ == "__main__":

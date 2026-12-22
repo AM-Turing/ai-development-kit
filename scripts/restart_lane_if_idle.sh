@@ -5,17 +5,28 @@
 #   a dialog or sign-in is open    -> do NOT type, log it for the morning report, exit 3
 #   still shows a usage-limit line -> send "continue", exit 0
 #   idle                           -> clear the context, paste the prompt from a file, press Enter
+#   a stamp ahead of the clock in the prompt or a BRIEF.md it names -> do NOT touch the pane, exit 5
 # Env: CLEAR_CMD (Claude Code and Gemini: /clear; Codex: /new), CLEAR_WAIT seconds (default 10),
 #      TMUX_BIN (tests use a stub), KIT_TZ.
 #
 # Why: typing into a pane with a permission dialog open answers that dialog for you. Prompts sent
 # as quoted strings broke on apostrophes and sometimes never arrived, so the prompt goes through a
-# tmux buffer, and Enter is retried once if the pane did not start working.
+# tmux buffer, and Enter is retried once if the pane did not start working. A lane reads its brief at
+# restart, before anything is committed, so the stamp check runs here too (2026-12-22: briefs stamped
+# 15:20 were written at 15:05 and read by lanes).
 set -u
 if [ $# -ne 3 ]; then echo "usage: restart_lane_if_idle.sh TMUX_PANE PROMPT_FILE LOG_FILE" >&2; exit 2; fi
 P="$1"; PROMPT_FILE="$2"; LOG="$3"; TM="${TMUX_BIN:-tmux}"
 here=$(cd "$(dirname "$0")" && pwd)
 ts(){ TZ="${KIT_TZ:-America/New_York}" date '+%F %-I:%M %p'; }
+if [ -s "$PROMPT_FILE" ]; then
+  mapfile -t briefs < <(grep -oE '/[^[:space:]]*/BRIEF\.md' -- "$PROMPT_FILE" | sort -u)
+  if ! python3 "$here/ctxbudget.py" stamps "$PROMPT_FILE" "${briefs[@]}" >&2; then
+    echo "$(ts) $P NOT restarted: a stamp is ahead of the clock in $PROMPT_FILE ${briefs[*]}" >> "$LOG"
+    echo "Restart refused: fix the stamp with tools/stamp.sh, then restart again." >&2
+    exit 5
+  fi
+fi
 pats(){ grep -Ev '^(#|$)' "$here/$1"; }
 tail15(){ "$TM" capture-pane -p -J -t "$P" -S -40 2>/dev/null | grep -v '^\s*$' | tail -15; }
 # The working indicator sits just above the input box, so only the bottom lines count as busy:
