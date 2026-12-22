@@ -48,7 +48,13 @@ put_tree(){ # put_tree SRC_DIR DEST_DIR [force]
 # kit-owned: scripts and skills
 put_tree "$KIT/scripts" "$target/tools" "$update"
 put_tree "$KIT/skills" "$target/.agents/skills" "$update"
-[ $dry = 1 ] || chmod +x "$target"/tools/*.sh "$target"/tools/*.py
+# Only the kit's own files: a project's tools/ folder may hold files of its own, and changing their
+# mode shows them as modified in git.
+if [ $dry = 0 ]; then
+  for f in "$KIT"/scripts/*.sh "$KIT"/scripts/*.py; do
+    [ -f "$target/tools/$(basename "$f")" ] && chmod +x "$target/tools/$(basename "$f")"
+  done
+fi
 
 # owner-owned: templates (never overwritten)
 if [ "$kind" = product ]; then

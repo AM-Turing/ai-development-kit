@@ -8,7 +8,7 @@ import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DIGESTS = ROOT / "tests" / "neutral_name_digests.json"
+DIGESTS = ROOT / "tests" / "kit_neutral_names.json"
 SCANNED = ("src", "docs", "tests", "README.md")
 
 

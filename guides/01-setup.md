@@ -321,12 +321,16 @@ If the project uses `unittest`, run a single test file by module name: `PYTHONPA
 
 ### D7. Store the private names
 
+If the project already has its own check for private names (a test that scans for host names, user names or model names), keep that one and skip this step: delete `tests/test_neutrality.py` and its line in `tests/standing_set.txt`. Two checks with two name lists drift apart, and a project's own check usually knows more than the kit's.
+
 ```bash
 python3 tools/neutrality_scan.py add YOUR_HOSTNAME YOUR_USERNAME OLD_PRODUCT_NAMES
 PYTHONPATH=src python3 -m unittest tests.test_neutrality -v     # or: python3 -m pytest tests/test_neutrality.py
 ```
 
 Then scan the history once: `python3 tools/neutrality_scan.py scan . --git-log .`. An existing project usually has a few to clean up.
+
+The names go in `tests/kit_neutral_names.json`. The scanner only writes a file that is empty or already a list of hashes, and refuses any other file instead of rewriting it.
 
 ### D8. Fill in the Map in AGENTS.md
 

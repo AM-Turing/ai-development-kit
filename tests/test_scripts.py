@@ -307,6 +307,17 @@ class Scripts(unittest.TestCase):
         r = sh("bash", KIT / "install_kit.sh", "product", target, "--tools", "claude", check=True)
         self.assertNotIn("does not ignore results/", r.stdout)
 
+    def test_installer_leaves_a_projects_own_tools_alone(self):
+        target = self.t / "own-tools"
+        (target / "tools").mkdir(parents=True)
+        own = target / "tools" / "measure.py"
+        own.write_text("print(1)\n")
+        own.chmod(0o644)
+        sh("bash", KIT / "install_kit.sh", "product", target, "--tools", "claude", check=True)
+        self.assertEqual(own.stat().st_mode & 0o777, 0o644, "a project file's mode must not change")
+        self.assertTrue(os.access(target / "tools" / "gate.sh", os.X_OK))
+        self.assertTrue(os.access(target / "tools" / "block_large_reads.py", os.X_OK))
+
     def test_every_shell_script_parses(self):
         for f in S.glob("*.sh"):
             self.assertEqual(sh("bash", "-n", f).returncode, 0, f)
