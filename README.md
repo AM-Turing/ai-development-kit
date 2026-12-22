@@ -22,7 +22,7 @@ So this kit ships each lesson as something that runs, plus a short explanation o
 | `templates/product-repo/` | `AGENTS.md`, `CLAUDE.md`, `STATE.md`, flow page, test lists | you edit these |
 | `templates/planning-repo/` | Coordinator rules, lane table, lane brief, restart prompts, project list | you edit these |
 | `templates/packets/` | Task, result, finding, review brief, worker limits, early stop | you edit these |
-| `scripts/` | 22 tools, installed as `tools/` (standard-library Python and bash); `scripts/README.md` lists them | the kit; refresh with `--update-tools` |
+| `scripts/` | 33 tools, installed as `tools/` (standard-library Python and bash); `scripts/README.md` lists them | the kit; refresh with `--update-tools` |
 | `skills/` | 7 shared skills, installed as `.agents/skills/` | the kit |
 | `adapters/` | Settings for Claude Code, Codex, Gemini and local models | you |
 | `ci/` | The weekly GitLab pipeline for business products | you |
