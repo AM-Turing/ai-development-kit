@@ -245,7 +245,7 @@ For Claude Code, add the context meter once per machine as the status line in `~
 "statusLine": {"type": "command", "command": "python3 -I /home/YOU/projects/planning/tools/context_meter.py"}
 ```
 
-With the meter in place and `KIT_COORDINATOR_PANE` set, the coordinator resets itself at 50 percent of its context window, after it has written and committed its handoff. `adapters/claude-code/README.md` explains how.
+With the meter in place and `KIT_COORDINATOR_PANE` set, the coordinator resets itself at 50 percent of its context window, after it has written and committed its handoff. Lanes listed in `lanes/lanes.conf` get the same line: each one closes `UNFINISHED` with a handoff and is relaunched fresh. With lanes, register the hook in `~/.claude/settings.json` too, so it runs in the lanes' worktrees. With one session and no lanes, the hook applies to that session. `adapters/claude-code/README.md` explains how.
 
 Why: a coordinator that ran until Claude Code compacted it lost detail it had never written down. A reset rule that lived only in a sentence was missed.
 

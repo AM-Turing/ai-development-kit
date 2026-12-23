@@ -64,7 +64,15 @@ A coordinator that runs until Claude Code compacts it loses detail it never wrot
   "statusLine": {"type": "command", "command": "python3 -I /ABSOLUTE/PATH/planning/tools/context_meter.py"}
   ```
 
-- `tools/context_reset_hook.py` runs after every tool call (the `PostToolUse` hook in `.claude/settings.json`). It acts only in the coordinator's tmux pane, named by `KIT_COORDINATOR_PANE` (for example `dev:coord`) or by `--coordinator-pane`. Every other session skips it at once. At the reset line it tells the coordinator to finish the step it is on, rewrite `STATE.md`, add `LOG.md` lines, commit both, and run `tools/coord_reset.sh`. Change the line with `--at` or `KIT_RESET_PCT`.
+- `tools/context_reset_hook.py` runs after every tool call (the `PostToolUse` hook). At the reset line it tells the session to hand off. The text depends on where the session runs:
+  - In the coordinator's tmux pane, named by `KIT_COORDINATOR_PANE` (for example `dev:coord`) or `--coordinator-pane`: finish the step it is on, rewrite `STATE.md`, add `LOG.md` lines, commit both, and run `tools/coord_reset.sh`.
+  - In a lane's pane, as listed in `lanes/lanes.conf`: finish the step, commit, close the slice `UNFINISHED` with a handoff packet at the top of its brief, and stop. The coordinator then relaunches the lane fresh on the same branch.
+  - With no coordinator pane set and no lanes listed, the kit is running one session, so the hook applies to that session, in tmux or not. It hands off and asks you to run `/clear` and paste the restart prompt.
+  - Any other session is left alone.
+
+  The hook reads `lanes/lanes.conf` beside its own folder on every call (or `--lanes-conf`, or `KIT_LANES_CONF`), so keeping that file current is all the coordinator does. Change the line with `--at` or `KIT_RESET_PCT`.
+- With lanes, register the hook and the status line in `~/.claude/settings.json` with absolute paths, not in the planning repository's `.claude/settings.json`. Lanes run in product worktrees, which are other projects, so a project hook never runs in them. A user-level hook runs in every session on the machine. Sessions of other projects are left alone because they match neither the coordinator's pane nor a lane's.
+- `tools/watch_lane.sh` also reads the lane's status line. It exits 5 when the context shown is at or over `CTX_LIMIT` (default 75), so the coordinator wakes even when the lane is waiting on a test run. Re-arm it with `CTX_LIMIT=101` while the lane finishes its step.
 - `tools/coord_reset.sh` refuses, with the reason, if `STATE.md` is over budget, has a stamp ahead of the clock, is more than 20 minutes old, or is not committed. Otherwise it prints ARMED and starts `tools/send_when_idle.sh`. That script waits until the pane is idle, never types into a dialog, clears the session, and pastes `prompts/coordinator-restart.txt`.
 
 Launch the coordinator with its pane name set:

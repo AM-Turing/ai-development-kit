@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""context_reset_hook.py [--coordinator-pane PANE] [--at 50] - Claude Code PostToolUse hook.
-PANE defaults to KIT_COORDINATOR_PANE; with neither, the hook does nothing.
+"""context_reset_hook.py [--coordinator-pane PANE] [--lanes-conf FILE] [--at 50] - Claude Code PostToolUse hook.
+PANE defaults to KIT_COORDINATOR_PANE. FILE defaults to KIT_LANES_CONF, then ../lanes/lanes.conf beside this tool.
 
-In the coordinator's tmux pane only, once the context share recorded by tools/context_meter.py
-reaches --at percent (default 50, or KIT_RESET_PCT), it tells the coordinator to finish the
-current step, update and commit the handoff, and run tools/coord_reset.sh, which refuses a stale
-handoff and then clears and restarts the session when it is idle. It says so on the first call
-over the line and every fifth call after, and stays quiet once the reset is armed
-(KIT_METER_DIR/reset.armed) or when the reading is over 15 minutes old.
-Other panes and sessions outside tmux are left alone. Never blocks a tool call; exits 0.
+Once the context share recorded by tools/context_meter.py reaches --at percent (default 50, or
+KIT_RESET_PCT), the session is told to hand off. Which text it gets depends on where it runs (D-175):
+- the coordinator's tmux pane: finish the step, update and commit the handoff, and run
+  tools/coord_reset.sh, which refuses a stale handoff and then clears and restarts the session when idle.
+  Quiet once the reset is armed (KIT_METER_DIR/reset.armed).
+- a lane's pane from lanes.conf: finish the step, commit, close UNFINISHED with a handoff packet, stop.
+- no coordinator pane and no lanes listed (the kit runs one session): that session, in tmux or not,
+  hands off and asks the person to clear and resume.
+Any other session is left alone: the hook is installed for the user, so it runs in every project.
+It says so on the first call over the line and every fifth call after, and is quiet when the reading
+is over 15 minutes old. Never blocks a tool call; exits 0.
 
 PANE is a tmux pane id (%23) or target (session:window); it is compared with $TMUX_PANE.
 Install, in Claude Code settings:
@@ -48,13 +52,50 @@ def pane_id(target: str) -> str:
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
+def lanes(conf: str) -> list[tuple[str, str]]:
+    """(lane, tmux pane) for each lane line of lanes.conf; none when the file is missing."""
+    try:
+        lines = Path(conf).read_text().splitlines()
+    except OSError:
+        return []
+    rows = [line.split() for line in lines]
+    return [(f[0], f[1]) for f in rows if len(f) >= 2 and re.fullmatch(r"[a-z0-9]{1,8}", f[0])]
+
+
+def role(coordinator: str, conf: str, here: str) -> str:
+    """'coordinator', 'lane:NAME', 'single' or '' (leave this session alone)."""
+    if here and coordinator and here == pane_id(coordinator):
+        return "coordinator"
+    listed = lanes(conf)
+    for lane, pane in listed:
+        if here and pane_id(pane) == here:
+            return f"lane:{lane}"
+    return "single" if not coordinator and not listed else ""
+
+
+SINGLE_TEXT = ("Context is at {pct}% (hand-off at {at}%). Finish the step you are on and start nothing new. Commit your "
+               "work, then write the handoff: STATE.md (Updated from tools/stamp.sh, under its word budget) and LOG.md "
+               "lines with tools/log_line.sh, committed. Then end your turn and tell the person: context is at {pct}%; "
+               "run /clear and paste the restart prompt (prompts/coordinator-restart.txt).")
+
+
+def lane_text(lane: str, pct: int, at: int) -> str:
+    close = Path(__file__).resolve().parent / "lane_close.sh"
+    return (f"Context is at {pct}% (hand-off at {at}%, owner rule D-175). Finish the step you are on and start nothing "
+            f"new. Commit your work with git commit -F, then run {close} {lane} SLICE UNFINISHED and put a handoff "
+            "packet at the top of your brief: tip and commits, what is done with its test counts, what is left, and "
+            "the exact next step. Then stop and wait; the coordinator relaunches this lane fresh on the same branch.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--coordinator-pane", default=os.environ.get("KIT_COORDINATOR_PANE", ""))
+    ap.add_argument("--lanes-conf", default=os.environ.get("KIT_LANES_CONF")
+                    or str(Path(__file__).resolve().parent.parent / "lanes" / "lanes.conf"))
     ap.add_argument("--at", type=int, default=int(os.environ.get("KIT_RESET_PCT", "50")))
     o = ap.parse_args(argv)
-    here = os.environ.get("TMUX_PANE", "")
-    if not here or not o.coordinator_pane or here != pane_id(o.coordinator_pane):
+    who = role(o.coordinator_pane, o.lanes_conf, os.environ.get("TMUX_PANE", ""))
+    if not who:
         return 0
     try:
         session = str(json.loads(sys.stdin.read() or "{}").get("session_id") or "")
@@ -70,7 +111,7 @@ def main(argv=None) -> int:
         pct = int(reading.read_text().strip())
     except (OSError, ValueError):
         return 0
-    if pct < o.at or (d / "reset.armed").exists():
+    if pct < o.at or (who == "coordinator" and (d / "reset.armed").exists()):
         return 0
     count_file = d / f".{session}.calls"
     try:
@@ -88,6 +129,10 @@ def main(argv=None) -> int:
             "tools/log_line.sh, commit both, and run tools/coord_reset.sh from the planning repository. It refuses a "
             "stale or uncommitted handoff; once it prints ARMED, end your turn. It clears this session when idle "
             "and pastes the restart prompt.")
+    if who.startswith("lane:"):
+        text = lane_text(who[5:], pct, o.at)
+    elif who == "single":
+        text = SINGLE_TEXT.format(pct=pct, at=o.at)
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
     return 0
 

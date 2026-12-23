@@ -23,11 +23,11 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | `lane_close.sh` | Writes the one machine-readable close line, with the tokens the slice used; `START` marks where a slice begins | Start and end of every slice |
 | `session_tokens.py` | Tokens the Claude Code and Codex sessions in one folder used since a time | Called by `lane_close.sh`; any time you want a count |
 | `lane_rm.sh` | Deletes temp files inside a lane's own folder only | Instead of `rm` |
-| `watch_lane.sh` | Wakes on a close line or on a dialog needing a person | After every lane restart |
+| `watch_lane.sh` | Wakes on a close line, on a dialog needing a person, or when the lane's context reaches the hand-off line (exit 5, `CTX_LIMIT`, default 75) | After every lane restart |
 | `restart_lane_if_idle.sh` | Restarts a pane only if it is idle with no dialog open; refuses (exit 5) a prompt, or a `BRIEF.md` it names, stamped ahead of the clock | Restarts and timers |
 | `send_when_idle.sh` | Waits until a pane is idle with no dialog open, then types a prompt, or with `clear` restarts it | Scheduled reports; `coord_reset.sh` |
 | `context_meter.py` | Claude Code status line: shows the context share and records it per session for the hook | Installed once as the `statusLine` command |
-| `context_reset_hook.py` | After-tool-call hook: in the coordinator's pane only, at the reset line (default 50 percent), tells the coordinator to hand off and run `coord_reset.sh` | Installed once as a `PostToolUse` hook with `--coordinator-pane SESSION:WINDOW` |
+| `context_reset_hook.py` | After-tool-call hook: at the reset line (default 50 percent), tells the coordinator to hand off and run `coord_reset.sh`, a lane from `lanes/lanes.conf` to close `UNFINISHED` with a handoff, or a kit run as one session to hand off itself | Installed once as a `PostToolUse` hook with `--coordinator-pane SESSION:WINDOW`; user-level when there are lanes |
 | `coord_reset.sh` | The coordinator's reset: refuses a handoff that is stale, over budget or uncommitted, then clears the session when idle and pastes `prompts/coordinator-restart.txt` | When the hook says so, or the owner asks |
 | `restart_at_reset.sh` | Arms a systemd timer for just after a usage reset | Before you leave the machine |
 | `morning_report.py` | Overnight summary with tokens per lane (and cost, with `--prices`), ending in a numbered "Needs you" list | Every morning (cron) |

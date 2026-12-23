@@ -129,8 +129,13 @@ class Hook(Case):
         env = {**self.env, "KIT_COORDINATOR_PANE": PANE}
         done = self.run_py("context_reset_hook.py", {"session_id": "s1"}, env=env)
         self.assertIn("coord_reset.sh", done.stdout)
+        # D-175: without the coordinator's pane, a session that is none of the listed lanes is left alone
+        # (a kit with no lanes at all is one session: SingleSession below).
         env.pop("KIT_COORDINATOR_PANE")
-        done = self.run_py("context_reset_hook.py", {"session_id": "s1"}, env=env)
+        conf = self.root / "lanes.conf"
+        conf.write_text("a  %92  claude  opus  high  lanes/a/BRIEF.md  ../lane-a\n")
+        self.share(60, session="s2")
+        done = self.run_py("context_reset_hook.py", {"session_id": "s2"}, "--lanes-conf", str(conf), env=env)
         self.assertEqual((0, ""), (done.returncode, done.stdout.strip()))
 
     def test_repeats_every_fifth_call_not_every_call(self) -> None:
@@ -151,6 +156,64 @@ class Hook(Case):
         done = self.run_py("context_reset_hook.py", "{", "--coordinator-pane", PANE)
         self.assertEqual(0, done.returncode)
         self.assertEqual("", done.stdout.strip())
+
+
+class LaneHook(Hook):
+    """D-175 (owner, 2026-12-23): lanes hand off at the coordinator's line too, so they never reach compaction."""
+    LANE_PANE = "%92"
+
+    def lane(self, pct: int, pane: str = LANE_PANE) -> str:
+        conf = self.root / "lanes.conf"
+        conf.write_text("# lane pane tool model effort brief worktree\n"
+                        f"a  {self.LANE_PANE}  claude  opus  high  lanes/a/BRIEF.md  ../lane-a\n"
+                        "b  %93  claude  sonnet  medium  lanes/b/BRIEF.md  ../lane-b\n")
+        self.share(pct)
+        env = {**self.env, "TMUX_PANE": pane}
+        return self.told(self.run_py("context_reset_hook.py", {"session_id": "s1"}, "--coordinator-pane", PANE,
+                                     "--lanes-conf", str(conf), "--at", "75", env=env))
+
+    def test_a_lane_at_the_line_is_told_to_close_unfinished_with_a_handoff(self) -> None:
+        text = self.lane(75)
+        for words in ("75%", "lane_close.sh a ", "UNFINISHED", "handoff", "commit"):
+            self.assertIn(words, text)
+        self.assertNotIn("coord_reset.sh", text)
+
+    def test_a_lane_below_the_line_says_nothing(self) -> None:
+        self.assertEqual("", self.lane(74))
+
+    def test_the_coordinators_armed_reset_does_not_quiet_a_lane(self) -> None:
+        self.meter.mkdir(exist_ok=True)
+        (self.meter / "reset.armed").write_text("armed\n")
+        self.assertIn("UNFINISHED", self.lane(80))
+
+    def test_a_pane_that_is_no_lane_is_left_alone(self) -> None:
+        self.assertEqual("", self.lane(90, pane="%7"))
+
+
+class SingleSession(Hook):
+    """D-175: with no coordinator pane and no lanes, the kit runs one session, and the line applies to it."""
+
+    def single(self, pct: int, conf_text: str = "# no lanes\n", tmux_pane: str | None = None, session: str = "s1") -> str:
+        conf = self.root / "lanes.conf"
+        conf.write_text(conf_text)
+        self.share(pct, session=session)
+        env = {k: v for k, v in self.env.items() if k != "TMUX_PANE"}
+        if tmux_pane:
+            env["TMUX_PANE"] = tmux_pane
+        return self.told(self.run_py("context_reset_hook.py", {"session_id": session}, "--lanes-conf", str(conf),
+                                     "--at", "75", env=env))
+
+    def test_one_session_at_the_line_is_told_to_hand_off_in_or_out_of_tmux(self) -> None:
+        for session, pane in (("out-of-tmux", None), ("in-tmux", "%5")):
+            text = self.single(75, tmux_pane=pane, session=session)
+            for words in ("75%", "commit", "STATE.md", "/clear"):
+                self.assertIn(words, text)
+
+    def test_one_session_below_the_line_says_nothing(self) -> None:
+        self.assertEqual("", self.single(74))
+
+    def test_with_lanes_listed_a_session_that_is_none_of_them_is_left_alone(self) -> None:
+        self.assertEqual("", self.single(90, "a  %92  claude  opus  high  lanes/a/BRIEF.md  ../lane-a\n", "%5"))
 
 
 class Reset(Case):
