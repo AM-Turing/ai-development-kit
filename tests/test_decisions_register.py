@@ -94,5 +94,26 @@ class Pointer(Case):
         self.assertIn("nowhere", done.stderr)
 
 
+
+class Digest(Case):
+    def test_the_digest_prints_every_field_whole(self) -> None:
+        # 2026-12-23, ForgeCommand owner: "I need the full format for the decisions, stop short cutting that control."
+        # The digest cut titles at 80 characters, options at 100, assumptions at 140 and decided text at 60.
+        self.point()
+        long = " and then some more words the owner must read before answering" * 4
+        ask = self.run_tool("--now", "2026-12-22 11:00", "add", "--title", "Title" + long, "--kind", "scope",
+                            "--rec", "A: recommend" + long, "--option", "A: first" + long, "--option", "B: second" + long,
+                            "--assumes", "Assumes" + long, "--answer-by", "2099-01-01 10:00")
+        self.assertEqual(0, ask.returncode, ask.stderr)
+        call = self.run_tool("--now", "2026-12-22 11:00", "add", "--title", "Call" + long, "--kind", "wording",
+                             "--rec", "r", "--decided", "Decided" + long, "--decided-at", "2026-12-22 11:00")
+        self.assertEqual(0, call.returncode, call.stderr)
+        digest = self.run_tool("--now", "2026-12-22 12:00", "digest")
+        self.assertEqual(0, digest.returncode, digest.stderr)
+        for head in ("Title", "A: recommend", "A: first", "B: second", "Assumes", "Call", "Decided"):
+            with self.subTest(field=head):
+                self.assertIn(head + long, digest.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

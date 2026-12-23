@@ -68,6 +68,47 @@ class Watch(unittest.TestCase):
         out, _ = proc.communicate(timeout=30)
         self.assertEqual(0, proc.returncode, out)
 
+    # On 2026-12-23 lane b closed at 11:04, between a watcher's exit 5 and its re-arm at 11:06. The
+    # re-armed watcher counted lines from arm time, never saw the close, and the lane sat idle 50 minutes.
+    def status(self, *lines: str) -> Path:
+        status = self.root / "lanes" / "a" / "status.log"
+        status.parent.mkdir(parents=True, exist_ok=True)
+        status.write_text("".join(line + "\n" for line in lines))
+        return status
+
+    def test_a_close_written_before_the_arm_is_reported_at_once(self) -> None:
+        self.status("2026-12-23T10:49 START lane=a slice=X",
+                    "2026-12-23T11:04 CLOSE lane=a slice=X state=UNFINISHED tip=abc")
+        done = self.watch("❯ \n  ctx 10% of 1000K\n")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("state=UNFINISHED", done.stdout)
+        self.assertIn("before this watcher", done.stdout)
+
+    def test_a_close_already_reported_is_not_reported_again(self) -> None:
+        self.status("2026-12-23T10:49 START lane=a slice=X",
+                    "2026-12-23T11:04 CLOSE lane=a slice=X state=DONE tip=abc")
+        self.assertEqual(0, self.watch("  ctx 10% of 1000K\n").returncode)
+        again = self.watch("  ctx 10% of 1000K\n")
+        self.assertEqual(4, again.returncode, again.stdout + again.stderr)
+
+    def test_a_close_reported_while_watching_is_not_reported_again(self) -> None:
+        status = self.status("2026-12-23T10:49 START lane=a slice=X")
+        proc = subprocess.Popen(["bash", str(HERE / "watch_lane.sh"), "a"], stdout=subprocess.PIPE, text=True,
+                                env={**self.env, "CAP": "20"})
+        time.sleep(2)
+        with status.open("a") as f:
+            f.write("2026-12-23T11:04 CLOSE lane=a slice=X state=DONE tip=abc\n")
+        out, _ = proc.communicate(timeout=30)
+        self.assertEqual(0, proc.returncode, out)
+        again = self.watch("  ctx 10% of 1000K\n")
+        self.assertEqual(4, again.returncode, again.stdout + again.stderr)
+
+    def test_a_close_followed_by_a_start_is_old_news(self) -> None:
+        self.status("2026-12-23T11:04 CLOSE lane=a slice=X state=DONE tip=abc",
+                    "2026-12-23T11:54 START lane=a slice=Y")
+        done = self.watch("  ctx 10% of 1000K\n")
+        self.assertEqual(4, done.returncode, done.stdout + done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

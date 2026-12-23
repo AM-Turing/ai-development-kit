@@ -12,6 +12,9 @@
 # Why: an agent session is asleep unless something prompts it, and an agent used as a timer burns
 # tokens. On a previous project, this kind of polling was used with small shell watchers.
 # This one also records its PID, so re-arming kills the old watcher by number, never by pattern.
+# A CLOSE written before the arm (after the lane's last START) and not yet reported by a watcher is
+# reported at once: on 2026-12-23 a close landed between a watcher's exit and its re-arm and the lane
+# sat idle 50 minutes. The last reported CLOSE is kept in watcher.seen so a re-arm never repeats it.
 set -u
 if [ $# -lt 1 ]; then echo "usage: watch_lane.sh LANE [TMUX_PANE]" >&2; exit 2; fi
 lane=$1 pane=${2:-}
@@ -28,6 +31,17 @@ echo $$ > "$pidfile"
 TM=${TMUX_BIN:-tmux}
 patterns=$(grep -Ev '^(#|$)' "$here/dialog_patterns.txt")
 start=$(wc -l < "$status")
+seen="$root/watcher.seen"
+last=$(grep -E ' (START|CLOSE) ' "$status" | tail -n 1)
+case $last in
+  *' CLOSE '*)
+    if [ "$last" != "$(cat "$seen" 2>/dev/null)" ]; then
+      printf '%s\n' "$last" > "$seen"
+      msg="$(TZ="${KIT_TZ:-America/New_York}" date '+%-I:%M %p') lane $lane: $last (written before this watcher was armed)"
+      echo "$msg"; command -v notify-send >/dev/null 2>&1 && notify-send "Lane $lane" "$last" 2>/dev/null
+      rm -f -- "$pidfile"; exit 0
+    fi ;;
+esac
 end=$(( $(date +%s) + ${CAP:-43200} ))
 say() {
   msg="$(TZ="${KIT_TZ:-America/New_York}" date '+%-I:%M %p') lane $lane: $1"
@@ -37,7 +51,7 @@ say() {
 }
 while [ "$(date +%s)" -lt "$end" ]; do
   new=$(tail -n +"$((start + 1))" "$status" | grep -m1 ' CLOSE ' || true)
-  if [ -n "$new" ]; then say "$new"; rm -f -- "$pidfile"; exit 0; fi
+  if [ -n "$new" ]; then printf '%s\n' "$new" > "$seen"; say "$new"; rm -f -- "$pidfile"; exit 0; fi
   if [ -n "$pane" ]; then
     screen=$("$TM" capture-pane -p -J -t "$pane" -S -40 2>/dev/null | grep -v '^\s*$' | tail -15)
     hit=$(printf '%s\n' "$screen" | grep -E -m1 -e "$patterns" || true)

@@ -223,23 +223,23 @@ def cmd_digest(o, reg):
           + ", ".join(f"{x['id'][2:].lstrip('0') or '0'} rec" for x in hold_first[:3]))
     print(f"\nWaiting on you ({len(opn)}), items that never default first:")
     for x in hold_first:
-        print(f"  {x['id']} {x['title'][:80]}")
-        print(f"      recommend: {(x['recommendation'] or '')[:100]}")
+        print(f"  {x['id']} {x['title']}")
+        print(f"      recommend: {x['recommendation'] or ''}")
         for op in x["options"]:
-            print(f"      option: {op[:100]}")
-        print(f"      assumes: {'; '.join(x['assumes'])[:140] or 'NOT LISTED: ask what this assumes'}")
+            print(f"      option: {op}")
+        print(f"      assumes: {'; '.join(x['assumes']) or 'NOT LISTED: ask what this assumes'}")
         print(f"      if no answer by {x['answer_by']}: {x['default_if_no_answer']}"
               f"   blocks: {', '.join(x['blocks']) or 'nothing'}   age {age(x, now)}")
     expired = [x for x in reg if x["status"] == "expired-default" and (x["decided_at"] or "").startswith(day)]
     if expired:
         print("\nDefaults applied today (reversible):")
         for x in expired:
-            print(f"  {x['id']} {x['title'][:80]} -> {x['decision'][:60]}")
+            print(f"  {x['id']} {x['title']} -> {x['decision']}")
     calls = [x for x in reg if x["owner"] == "coordinator" and x["asked_at"].startswith(day)]
     if calls:
         print("\nCoordinator calls today (you may reverse any):")
         for x in calls:
-            print(f"  {x['id']} {x['title'][:80]} -> {(x['decision'] or '')[:60]}")
+            print(f"  {x['id']} {x['title']} -> {x['decision'] or ''}")
     stale = [x for x in opn if now - now_local(x["asked_at"]) > timedelta(days=3)]
     print(f"\nOpen longer than 3 days: {len(stale)} (close, re-ask once with a default, or withdraw)")
 

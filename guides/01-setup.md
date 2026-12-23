@@ -144,7 +144,7 @@ All cases must pass. Then:
 - Codex: start `codex` in the repository, trust the project, and approve the hook with `/hooks`.
 - Gemini: follow the check in `$KIT/adapters/gemini/README.md`.
 
-Why: the hook blocks the shell commands that were broken over and over on a previous project (here-docs, `sed -i`, `pkill -f`, deleting a path built from a variable) and tells the agent what to do instead, on the spot.
+Why: the hook blocks the shell commands that were broken over and over on a previous project (here-docs, `sed -i`, `pkill -f`, deleting a path built from a variable, a relative worktree path after `git -C`) and tells the agent what to do instead, on the spot.
 
 ### B9. Write the first STATE.md and record the expensive decisions
 

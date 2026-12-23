@@ -19,6 +19,7 @@ Blocked:
     B3 pkill -f / --full (matches its own shell and other sessions)       -> kill a PID by number
     B4 rm/rmdir/unlink/shred/mv on a path built from $VAR, $(...), backticks, or fed by xargs
     B5 find ... -delete / -exec rm under a variable start path
+    B6 git -C DIR worktree add with a relative path (git puts it inside DIR)  -> give the absolute path
     B0 a line that cannot be parsed and deletes, moves, kills or edits in place
 Nested shells (bash -c '...', sh -c, eval) are checked with the same rules.
 To add a rule, add a function to RULES.
@@ -168,7 +169,33 @@ def rule_dynamic_delete(command: str, segs) -> str | None:
     return None
 
 
-RULES = [rule_heredoc, rule_sed_in_place, rule_pkill_f, rule_dynamic_delete]
+GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+WORKTREE_ADD_VALUE_OPTS = {"-b", "-B", "--reason"}
+
+
+def rule_worktree_relative(command: str, segs) -> str | None:
+    # 2026-12-23: git -C PRODUCT worktree add ../temp/wt-x put the worktree inside the product checkout,
+    # which must stay clean. git resolves the path from DIR, not from where the shell stands.
+    for words in segs or []:
+        words = strip_prefixes(words)
+        if not words or os.path.basename(words[0]) != "git":
+            continue
+        i, has_c = 1, False
+        while i < len(words) and words[i].startswith("-"):
+            has_c = has_c or words[i] == "-C"
+            i += 2 if words[i] in GIT_VALUE_OPTS else 1
+        if not has_c or words[i:i + 2] != ["worktree", "add"]:
+            continue
+        j = i + 2
+        while j < len(words) and words[j].startswith("-"):
+            j += 2 if words[j] in WORKTREE_ADD_VALUE_OPTS else 1
+        if j < len(words) and not words[j].startswith(("/", "$", "~")):
+            return ("B6: git -C DIR worktree add " + words[j] + " puts the new worktree inside DIR, because git "
+                    "reads a relative path from DIR. Give the absolute path of the new worktree.")
+    return None
+
+
+RULES = [rule_heredoc, rule_sed_in_place, rule_pkill_f, rule_dynamic_delete, rule_worktree_relative]
 
 
 def check(command: str, depth: int = 0) -> str | None:

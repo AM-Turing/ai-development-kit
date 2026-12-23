@@ -26,7 +26,7 @@ python3 tools/decisions.py add --kind scope \
 Then keep working on everything that does not depend on it. Never open a blocking dialog.
 
 ## Daily digest
-Once a day, at the time in `STATE.md`: `python3 tools/decisions.py expire` then `python3 tools/decisions.py digest`. Send the digest as one message. Between digests, send only items that never default or that idle two or more lanes.
+Once a day, at the time in `STATE.md`: `python3 tools/decisions.py expire` then `python3 tools/decisions.py digest`. Send the digest as one message, as printed: it shows every field whole, so never shorten it. Between digests, send only items that never default or that idle two or more lanes.
 
 ## Apply answers
 The owner answers by id: `python3 tools/decisions.py reply "12 rec, 13 B, 14 hold"`. A short answer like "yes" or "both" with no id gets one question back: "which ids?".

@@ -41,6 +41,9 @@ BLOCK = {
     "rm-var-after-sudo": "sudo rm -rf ${TARGET}",
     "eval-sed-i": "eval sed -i s/a/b/ f",
     "flock-sed-i": "flock /tmp/agent-lanes/full-gate.lock sed -i s/a/b/ f",
+    "git-C-worktree-add-relative": "git -C product worktree add ../product-temp/wt-x main",
+    "git-C-worktree-add-b-relative": "git -C /srv/product worktree add -b lane-x/s1 wt-x HEAD",
+    "git-C-worktree-add-in-bash-c": "bash -c 'git -C product worktree add --detach wt-y abc123'",
 }
 ALLOW = {
     "plain-ls": "ls -la /tmp/agent-lanes/a",
@@ -61,6 +64,11 @@ ALLOW = {
     "mv-literal": "mv /tmp/agent-lanes/a/a.png /tmp/agent-lanes/a/b.png",
     "python-redirect": "python3 x.py > /tmp/agent-lanes/a/out.log 2>&1; tail -n 40 /tmp/agent-lanes/a/out.log",
     "lane-rm-helper": "tools/lane_rm.sh a old.log",
+    "git-C-worktree-add-absolute": "git -C product worktree add /srv/product-temp/wt-x main",
+    "git-C-worktree-add-var": "git -C product worktree add \"$FT/wt-x\" main",
+    "git-worktree-add-relative-no-C": "git worktree add ../product-temp/wt-x main",
+    "git-C-worktree-list": "git -C product worktree list",
+    "git-C-worktree-remove-relative": "git -C product worktree remove wt-x",
 }
 
 
