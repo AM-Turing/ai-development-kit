@@ -20,6 +20,7 @@ Blocked:
     B4 rm/rmdir/unlink/shred/mv on a path built from $VAR, $(...), backticks, or fed by xargs
     B5 find ... -delete / -exec rm under a variable start path
     B6 git -C DIR worktree add with a relative path (git puts it inside DIR)  -> give the absolute path
+    B7 python -c "..." whose double-quoted code holds a backtick or $(      -> write the script to a file
     B0 a line that cannot be parsed and deletes, moves, kills or edits in place
 Nested shells (bash -c '...', sh -c, eval) are checked with the same rules.
 To add a rule, add a function to RULES.
@@ -195,7 +196,71 @@ def rule_worktree_relative(command: str, segs) -> str | None:
     return None
 
 
-RULES = [rule_heredoc, rule_sed_in_place, rule_pkill_f, rule_dynamic_delete, rule_worktree_relative]
+def raw_segments(command: str) -> list[list[tuple[str, bool]]]:
+    """Simple commands as lists of (raw word, expands inside double quotes).
+
+    The raw word keeps its quote characters. The flag is True when an unescaped backtick or $(
+    sits inside double quotes in that word: the shell runs it before the program starts.
+    """
+    result, current, word, flag, quote, i = [], [], [], False, None, 0
+
+    def end_word():
+        nonlocal word, flag
+        if word:
+            current.append(("".join(word), flag))
+        word, flag = [], False
+
+    def end_segment():
+        nonlocal current
+        end_word()
+        if current:
+            result.append(current)
+        current = []
+
+    while i < len(command):
+        ch = command[i]
+        if quote is None and ch in ";&|()\n":
+            end_segment()
+        elif quote is None and ch in " \t":
+            end_word()
+        else:
+            word.append(ch)
+            if ch == "\\" and quote != "'" and i + 1 < len(command):
+                i += 1
+                word.append(command[i])
+            elif quote is None and ch in "'\"":
+                quote = ch
+            elif ch == quote:
+                quote = None
+            elif quote == '"' and (ch == "`" or command.startswith("$(", i)):
+                flag = True
+        i += 1
+    end_segment()
+    return result
+
+
+def rule_python_c_expands(command: str, segs) -> str | None:
+    # 2026-12-25: python3 -c "...`x`..." ran the backticks in the shell before Python saw the code.
+    for raw in raw_segments(command):
+        words = [w for w, _ in raw]
+        start = len(words) - len(strip_prefixes(words))
+        raw = raw[start:]
+        if not raw or not re.match(r"^python[0-9]*(\.[0-9]+)*$", os.path.basename(raw[0][0])):
+            continue
+        for k, (word, _) in enumerate(raw[1:-1], 1):
+            if re.match(r"^-[A-Za-z]*c$", word):
+                if raw[k + 1][1]:
+                    return ("B7: python -c code in double quotes holds a backtick or $(, so the shell runs "
+                            "that part before Python sees the code. Write the script to a file in " +
+                            LANE_HINT + " with your file tool and run the file.")
+                break
+            if not word.startswith("-"):
+                break
+    return None
+
+
+RULES = [rule_heredoc, rule_sed_in_place, rule_pkill_f, rule_dynamic_delete, rule_worktree_relative,
+         rule_python_c_expands]
 
 
 def check(command: str, depth: int = 0) -> str | None:
