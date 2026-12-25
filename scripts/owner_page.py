@@ -2,7 +2,8 @@
 """Build an owner change or review page from a short JSON spec, and check it at 390 px.
 
   owner_page.py SPEC.json OUT_DIR            write OUT_DIR/index.html and OUT_DIR/shots/*
-  owner_page.py --check OUT_DIR CHECK_DIR    render at 390 px, print the PNG paths to look at
+  owner_page.py --check OUT_DIR CHECK_DIR    render at 390 px, cut each picture into parts (<= 200 KB, <= 1400 px tall),
+                                             write and print CHECK_DIR/LOOK.txt (needs Pillow: pip install pillow)
   owner_page.py --files OUT_DIR              print the JSON files list for the artifact tool
 
 Spec (see examples/change-page.json): title, search, header[], ask, changes[{tag,text,section}],
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import glob
 import html
+import io
 import json
 import os
 import re
@@ -330,13 +332,66 @@ def shoot(shell: str, page: Path, png: Path, height: int) -> None:
         raise SpecError(f"{png}: the render made no picture ({res.stderr.strip()[-200:]})")
 
 
+MAX_PART_BYTES = 200 * 1024
+MAX_PART_ROWS = 1400
+
+
+def load_pil():
+    try:
+        from PIL import Image
+    except ImportError:
+        raise SpecError("the check cuts pictures with Pillow, which this python does not have; "
+                        "run `python3 -m pip install pillow`, then run the check again") from None
+    return Image
+
+
+def encode(im) -> bytes:
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def cut_rows(im, top: int, bottom: int) -> list[bytes]:
+    """PNG bytes for rows top..bottom, split at whole rows until each part fits both limits."""
+    data = encode(im.crop((0, top, im.width, bottom)))
+    if bottom - top <= MAX_PART_ROWS and len(data) <= MAX_PART_BYTES:
+        return [data]
+    if bottom - top <= 1:
+        raise SpecError(f"one row of the picture is over {MAX_PART_BYTES // 1024} KB and cannot be cut smaller")
+    mid = top + min(MAX_PART_ROWS, (bottom - top + 1) // 2)
+    return cut_rows(im, top, mid) + cut_rows(im, mid, bottom)
+
+
+def cut_picture(png: Path, check_dir: Path, name: str) -> list[Path]:
+    """Cut one full-size picture into NAME-1.png, NAME-2.png, ... in CHECK_DIR, then delete the full-size one."""
+    Image = load_pil()
+    with Image.open(png) as im:
+        im.load()
+        parts = cut_rows(im, 0, im.height)
+    paths = []
+    for n, data in enumerate(parts, 1):
+        path = check_dir / f"{name}-{n}.png"
+        path.write_bytes(data)
+        paths.append(path)
+    png.unlink()
+    return paths
+
+
+def write_look(check_dir: Path, paths: list[Path]) -> list[str]:
+    lines = [str(p) for p in paths] + [f"{len(paths)} parts"]
+    (check_dir / "LOOK.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return lines
+
+
 def check(out: Path, check_dir: Path) -> None:
+    load_pil()
     out = out.resolve()
     page = (out / "index.html").read_text(encoding="utf-8")
     shell = headless_shell()
     check_dir.mkdir(parents=True, exist_ok=True)
     base = f'<base href="{out.as_uri()}/">'
     ids = list(dict.fromkeys(re.findall(r'<article id="([^"]+)"', page)))
+    parts: list[Path] = []
     jobs = [("top", None)] + [(f"section-{i}", i) for i in ids]
     for name, sid in jobs:
         extra = ""
@@ -347,7 +402,9 @@ def check(out: Path, check_dir: Path) -> None:
         copy.write_text(page.replace("<head>", "<head>" + base, 1).replace("</head>", extra + MEASURE + "</head>", 1), encoding="utf-8")
         png = check_dir / f"{name}.png"
         shoot(shell, copy, png, 844 if sid is None else max(300, measure(shell, copy)))
-        print(png)
+        parts += cut_picture(png, check_dir, name)
+    for line in write_look(check_dir, parts):
+        print(line)
 
 
 def main(argv: list[str]) -> int:

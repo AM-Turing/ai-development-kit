@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import base64
 import copy
+import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "owner_page.py"
 PNG = base64.b64decode(
@@ -154,6 +157,77 @@ class OwnerPage(unittest.TestCase):
         for f in files:
             self.assertTrue(Path(f["path"]).is_absolute())
             self.assertTrue(Path(f["path"]).is_file())
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("owner_page_under_test", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+try:
+    from PIL import Image
+except ImportError:  # the cutting tests need Pillow; the missing-Pillow test below does not
+    Image = None
+
+NEEDS_PIL = unittest.skipIf(Image is None, "Pillow is not installed for this python; the cutting needs it")
+
+
+class CutPictures(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.mod = load_module()
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    @NEEDS_PIL
+    def test_tall_noise_is_cut_within_both_limits(self) -> None:
+        width, height = 390, 5000
+        raw = os.urandom(width * height * 3)
+        src = self.root / "big.png"
+        Image.frombytes("RGB", (width, height), raw).save(src)
+        self.assertGreater(src.stat().st_size, 256 * 1024)
+        parts = self.mod.cut_picture(src, self.root, "section-c1")
+        names = [p.name for p in parts]
+        self.assertEqual(names, [f"section-c1-{i}.png" for i in range(1, len(parts) + 1)])
+        self.assertGreater(len(parts), 1)
+        rows = b""
+        for part in parts:
+            self.assertLessEqual(part.stat().st_size, 200 * 1024)
+            with Image.open(part) as im:
+                self.assertLessEqual(im.height, 1400)
+                self.assertGreater(im.height, 0)
+                self.assertEqual(im.width, width)
+                rows += im.convert("RGB").tobytes()
+        self.assertEqual(rows, raw)
+
+    @NEEDS_PIL
+    def test_short_picture_is_one_part(self) -> None:
+        src = self.root / "top.png"
+        Image.new("RGB", (390, 844), "white").save(src)
+        parts = self.mod.cut_picture(src, self.root, "top")
+        self.assertEqual([p.name for p in parts], ["top-1.png"])
+
+    def test_look_file_lists_every_part_and_counts(self) -> None:
+        paths = [self.root / "top-1.png", self.root / "top-2.png"]
+        lines = self.mod.write_look(self.root, paths)
+        text = (self.root / "LOOK.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(text, lines)
+        self.assertEqual(len(text), 3)
+        self.assertEqual(text[0], str(self.root / "top-1.png"))
+        self.assertEqual(text[1], str(self.root / "top-2.png"))
+        self.assertEqual(text[2], "2 parts")
+
+    def test_missing_pillow_names_the_package(self) -> None:
+        with mock.patch.dict(sys.modules, {"PIL": None}), self.assertRaises(self.mod.SpecError) as ctx:
+            self.mod.check(self.root, self.root / "check")
+        msg = str(ctx.exception)
+        self.assertIn("pillow", msg.lower())
+        self.assertIn("pip install", msg)
+        self.assertFalse((self.root / "check").exists())
 
 
 if __name__ == "__main__":
