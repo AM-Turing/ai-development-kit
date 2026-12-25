@@ -5,6 +5,7 @@
 # sends a desktop notice if notify-send exists, and exits:
 #   0 a CLOSE line appeared     3 a dialog or sign-in wall appeared     4 the cap was reached
 #   5 the pane's status line shows context at or over CTX_LIMIT percent (D-175 hand-off line)
+#   6 the pane is gone: tmux cannot find it (a pane that shows nothing is not gone)
 # Env: LANE_ROOT (default /tmp/agent-lanes), POLL seconds (default 30), CAP seconds (default 43200),
 #      CTX_LIMIT percent (default 75; re-arm with CTX_LIMIT=101 while a told lane finishes its step),
 #      TMUX_BIN (tests use a stub), KIT_TZ.
@@ -59,7 +60,11 @@ end=$(( $(date +%s) + ${CAP:-43200} ))
 while [ "$(date +%s)" -lt "$end" ]; do
   report_closes
   if [ -n "$pane" ]; then
-    screen=$("$TM" capture-pane -p -J -t "$pane" -S -40 2>/dev/null | grep -v '^\s*$' | tail -15)
+    # Read the pane on its own first: a pipe into tail would hide that tmux cannot find it.
+    all=$("$TM" capture-pane -p -J -t "$pane" -S -40 2>/dev/null) || {
+      report_closes  # a close written as the pane went comes first
+      say "pane $pane is gone (tmux cannot find it)"; rm -f -- "$pidfile"; exit 6; }
+    screen=$(printf '%s\n' "$all" | grep -v '^\s*$' | tail -15)
     hit=$(printf '%s\n' "$screen" | grep -E -m1 -e "$patterns" || true)
     if [ -n "$hit" ]; then say "needs a person: $hit"; rm -f -- "$pidfile"; exit 3; fi
     ctx=$(printf '%s\n' "$screen" | grep -oE 'ctx [0-9]+% of' | tail -n 1 | grep -oE '[0-9]+')

@@ -24,7 +24,7 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | `lane_close.sh` | Writes the one machine-readable close line, with the tokens the slice used; `START` marks where a slice begins. With no `TIP` it uses the lane's worktree from `lanes/lanes.conf`, or the linked worktree you run it from, and says so on stderr | Start and end of every slice |
 | `session_tokens.py` | Tokens the Claude Code and Codex sessions in one folder used since a time | Called by `lane_close.sh`; any time you want a count |
 | `lane_rm.sh` | Deletes temp files inside a lane's own folder only | Instead of `rm` |
-| `watch_lane.sh` | Wakes on a close line, on a dialog needing a person, or when the lane's context reaches the hand-off line (exit 5, `CTX_LIMIT`, default 75) | After every lane restart |
+| `watch_lane.sh` | Wakes on a close line, on a dialog needing a person, when the lane's context reaches the hand-off line (exit 5, `CTX_LIMIT`, default 75), or when its pane is gone (exit 6) | After every lane restart |
 | `restart_lane_if_idle.sh` | Restarts a pane only if it is idle with no dialog open; refuses (exit 5) a prompt, or a `BRIEF.md` it names, stamped ahead of the clock | Restarts and timers |
 | `send_when_idle.sh` | Waits until a pane is idle with no dialog open, then types a prompt, or with `clear` restarts it | Scheduled reports; `coord_reset.sh` |
 | `pane_lock.sh` | Lets one script at a time type into a pane; one lock file per pane under `LANE_ROOT` | Sourced by the two scripts above |

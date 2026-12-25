@@ -164,6 +164,36 @@ class Watch(unittest.TestCase):
                 self.assertEqual(0, done.returncode, done.stdout + done.stderr)
                 self.assert_reported(self.THREE, done.stdout)
 
+    # On 2026-12-25 a pane that was gone looked like an idle one: the failed capture-pane was hidden by the
+    # tail after it, so the watcher ran on to its cap and nobody was woken.
+    def watch_pane(self, pane: str, late_close: str = "") -> subprocess.CompletedProcess:
+        """Watch with a tmux that knows only s:FC-LANE-A, and fails for any other pane as tmux 3.4 does.
+        With late_close, that line lands in the status log while the watcher asks for the missing pane."""
+        stub = self.root / "tmux"
+        stub.write_text("#!/bin/sh\n"
+                        f"case \"$*\" in *'-t s:FC-LANE-A '*) cat '{self.screen}'; exit 0 ;; esac\n"
+                        f"[ -z '{late_close}' ] || echo '{late_close}' >> '{self.root}/lanes/a/status.log'\n"
+                        "echo \"can't find pane\" >&2; exit 1\n")
+        return subprocess.run(["bash", str(HERE / "watch_lane.sh"), "a", pane], capture_output=True,
+                              text=True, env=self.env, timeout=30)
+
+    def test_a_pane_that_is_gone_wakes_the_coordinator(self) -> None:
+        done = self.watch_pane("s:GONE")
+        self.assertEqual(6, done.returncode, done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r"\A[^\n]* lane a: pane s:GONE is gone[^\n]*\n\Z")
+        self.assertFalse((self.root / "lanes" / "a" / "watcher.pid").exists())
+
+    def test_a_pane_that_shows_nothing_is_not_gone(self) -> None:
+        self.screen.write_text("")
+        done = self.watch_pane("s:FC-LANE-A")
+        self.assertEqual(4, done.returncode, done.stdout + done.stderr)
+        self.assertNotIn("gone", done.stdout)
+
+    def test_a_close_written_as_the_pane_goes_is_reported(self) -> None:
+        done = self.watch_pane("s:GONE", late_close=self.THREE[0])
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assert_reported(self.THREE[:1], done.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
