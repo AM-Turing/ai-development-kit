@@ -13,14 +13,15 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | `stamp_on_write.py` | After-tool-call hook: when STATE.md, LOG.md, a `BRIEF.md` or a brief draft is written, checks its stamps and reports one ahead of the clock to the agent at once | Installed once as a `PostToolUse` hook with matcher `Write\|Edit\|MultiEdit` |
 | `planning_precommit.sh` | Pre-commit hook for a planning repository: STATE.md passes `ctxbudget.py check`, and no staged STATE.md, LOG.md or brief has a stamp ahead of the clock (`ctxbudget.py stamps`) | Installed once as the planning repository's `pre-commit` hook |
 | `decisions.py` | The decision register: add, answer by id, digest, apply defaults, sweep. In a planning repository it follows `decisions/REGISTER` to the product register in force, and it refuses a missing or empty register | Every question; daily digest |
-| `affected_tests.sh` | Test files a change needs, worked out from the diff | Every slice |
+| `affected_tests.sh` | Test files a change needs, worked out from the diff, including tests that import a changed module in a list or in parentheses. Without `grep -P` it warns on stderr that those are missed | Every slice |
+| `owner_page.py` | Builds a change page for the owner from a JSON spec (`owner_page.py SPEC.json OUT_DIR`; copy `examples/change-page.json`), renders it at 390 px for you to look at (`--check OUT_DIR CHECK_DIR`), and lists the files to publish as an artifact (`--files OUT_DIR`) | Every visible change |
 | `gate.sh` | The full local gate (pytest, unittest or your own command, set in `tests/gate.conf`), with flaky tests run alone and last | Once per batch or end of day |
 | `gate_chain.sh` | Runs gates detached, one at a time, skipping finished ones | Any long run |
 | `wait_for_done.sh` | Waits for a line in a file or for a process, at no token cost | Waiting on a gate |
 | `gate_failures.py` | Which test files fail gates most; quarantine candidates | Friday |
 | `check_close.sh` | The mechanical check of a "done": commit, clean tree, log, named files, with `--packet` the result packet's size, and with `--base` repeated commit subjects | Every close |
 | `commit_msg_check.sh` | Refuses a commit whose subject is already in the branch's history, the mark of a reused message file; `--range` checks a slice (used by `check_close.sh --base`). A repeat of a commit on another branch is not caught | Installed once as the `commit-msg` hook; every close |
-| `lane_close.sh` | Writes the one machine-readable close line, with the tokens the slice used; `START` marks where a slice begins | Start and end of every slice |
+| `lane_close.sh` | Writes the one machine-readable close line, with the tokens the slice used; `START` marks where a slice begins. With no `TIP` it uses the lane's worktree from `lanes/lanes.conf`, or the linked worktree you run it from, and says so on stderr | Start and end of every slice |
 | `session_tokens.py` | Tokens the Claude Code and Codex sessions in one folder used since a time | Called by `lane_close.sh`; any time you want a count |
 | `lane_rm.sh` | Deletes temp files inside a lane's own folder only | Instead of `rm` |
 | `watch_lane.sh` | Wakes on a close line, on a dialog needing a person, or when the lane's context reaches the hand-off line (exit 5, `CTX_LIMIT`, default 75) | After every lane restart |

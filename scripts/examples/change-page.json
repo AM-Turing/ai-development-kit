@@ -1,0 +1,53 @@
+{
+  "title": "Sample change page: a clearer message after a failed save",
+  "search": "An approval page for a small wording change to an app screen. Each change is numbered, new words are highlighted, and the owner replies to approve or to ask for a change.",
+  "header": [
+    "This page shows <strong>two wording changes</strong> to the save screen. Each change is numbered below, and the new words are <ins>highlighted</ins>.",
+    "Nothing else on the screen changes."
+  ],
+  "ask": "To approve, reply \"approve SAMPLE-1\". To ask for a change, give the change number.",
+  "changes": [
+    {"tag": "Message", "text": "The message after a failed save now says what happened and what to do next.", "section": "c1"},
+    {"tag": "Button", "text": "The retry button says what it retries.", "section": "c2"}
+  ],
+  "sections": [
+    {
+      "id": "c1",
+      "heading": "1. The message after a failed save",
+      "note": "Before, the message gave an error code and no next step.",
+      "words": [
+        {
+          "label": "Message under the title",
+          "before": "",
+          "removed": "Save failed (code 12).",
+          "added": "Your changes were not saved because the disk is full. Free some space, then press Save again.",
+          "after": ""
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "heading": "2. The retry button",
+      "note": "The button now names the action.",
+      "words": [
+        {
+          "label": "Button",
+          "before": "",
+          "removed": "Retry",
+          "added": "Save again",
+          "after": ""
+        }
+      ]
+    }
+  ],
+  "bands": [
+    {
+      "heading": "Terminal text, for a command-line change",
+      "alt": true,
+      "paragraphs": [
+        "For a command-line change, show the text before and after as <code>words</code> entries like the two above."
+      ]
+    }
+  ],
+  "footer": "SAMPLE-1, a made-up example. Replace every field with your own change."
+}
