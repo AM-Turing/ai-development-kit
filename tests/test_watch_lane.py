@@ -109,6 +109,61 @@ class Watch(unittest.TestCase):
         done = self.watch("  ctx 10% of 1000K\n")
         self.assertEqual(4, done.returncode, done.stdout + done.stderr)
 
+    # On 2026-12-25 a validator wrote three CLOSE lines in one minute. The watcher printed one and exited,
+    # and the next one looked only at the last line, so two verdicts sat unread for 20 minutes.
+    THREE = ("2026-12-25T10:00 CLOSE lane=a slice=X1 state=DONE tip=aaa",
+             "2026-12-25T10:00 CLOSE lane=a slice=X2 state=HOLD tip=bbb",
+             "2026-12-25T10:00 CLOSE lane=a slice=X3 state=DONE tip=ccc")
+
+    def seen(self) -> Path:
+        return self.root / "lanes" / "a" / "watcher.seen"
+
+    def assert_reported(self, lines: tuple[str, ...], out: str) -> None:
+        printed = out.splitlines()
+        self.assertEqual(len(lines), len(printed), out)
+        for want, got in zip(lines, printed):
+            self.assertIn(want, got)
+        self.assertEqual(lines[-1] + "\n", self.seen().read_text())
+
+    def test_closes_written_together_while_watching_are_all_reported(self) -> None:
+        status = self.status("2026-12-25T09:50 START lane=a slice=X")
+        proc = subprocess.Popen(["bash", str(HERE / "watch_lane.sh"), "a"], stdout=subprocess.PIPE, text=True,
+                                env={**self.env, "CAP": "20"})
+        time.sleep(2)
+        with status.open("a") as f:
+            f.write("".join(line + "\n" for line in self.THREE))
+        out, _ = proc.communicate(timeout=30)
+        self.assertEqual(0, proc.returncode, out)
+        self.assert_reported(self.THREE, out)
+        self.assertNotIn("before this watcher", out)
+        again = self.watch("  ctx 10% of 1000K\n")
+        self.assertEqual(4, again.returncode, again.stdout + again.stderr)
+        self.assertNotIn(" CLOSE ", again.stdout)
+
+    def test_closes_written_before_the_arm_are_all_reported_after_the_last_seen_one(self) -> None:
+        old = "2026-12-25T09:40 CLOSE lane=a slice=W state=DONE tip=000"
+        # A START between them does not hide a close that no watcher has reported.
+        self.status("2026-12-25T09:30 START lane=a slice=W", old, self.THREE[0],
+                    "2026-12-25T10:00 START lane=a slice=X2", *self.THREE[1:])
+        self.seen().write_text(old + "\n")
+        done = self.watch("  ctx 10% of 1000K\n")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assert_reported(self.THREE, done.stdout)
+        self.assertEqual(3, done.stdout.count("before this watcher"), done.stdout)
+        again = self.watch("  ctx 10% of 1000K\n")
+        self.assertEqual(4, again.returncode, again.stdout + again.stderr)
+        self.assertNotIn(" CLOSE ", again.stdout)
+
+    def test_without_a_known_seen_line_every_close_after_the_last_start_is_reported(self) -> None:
+        for seen in ("", "2026-12-24T08:00 CLOSE lane=a slice=GONE state=DONE tip=fff\n"):
+            with self.subTest(seen=seen):
+                self.status("2026-12-25T09:40 CLOSE lane=a slice=W state=DONE tip=000", "",
+                            "2026-12-25T09:50 START lane=a slice=X", *self.THREE)
+                self.seen().write_text(seen)
+                done = self.watch("  ctx 10% of 1000K\n")
+                self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+                self.assert_reported(self.THREE, done.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,9 +12,13 @@
 # Why: an agent session is asleep unless something prompts it, and an agent used as a timer burns
 # tokens. On a previous project, this kind of polling was used with small shell watchers.
 # This one also records its PID, so re-arming kills the old watcher by number, never by pattern.
-# A CLOSE written before the arm (after the lane's last START) and not yet reported by a watcher is
+# A CLOSE written before the arm and not yet reported by a watcher is
 # reported at once: on 2026-12-23 a close landed between a watcher's exit and its re-arm and the lane
 # sat idle 50 minutes. The last reported CLOSE is kept in watcher.seen so a re-arm never repeats it.
+# Every CLOSE line not yet reported is printed, one message each, oldest first: on 2026-12-25 three closes
+# landed in one minute, the watcher printed one of them, and two verdicts sat unread for 20 minutes.
+# When armed, it starts after the CLOSE named in watcher.seen; if that file is empty or names a line the
+# log does not have, it starts after the lane's last START.
 set -u
 if [ $# -lt 1 ]; then echo "usage: watch_lane.sh LANE [TMUX_PANE]" >&2; exit 2; fi
 lane=$1 pane=${2:-}
@@ -30,28 +34,30 @@ fi
 echo $$ > "$pidfile"
 TM=${TMUX_BIN:-tmux}
 patterns=$(grep -Ev '^(#|$)' "$here/dialog_patterns.txt")
-start=$(wc -l < "$status")
 seen="$root/watcher.seen"
-last=$(grep -E ' (START|CLOSE) ' "$status" | tail -n 1)
-case $last in
-  *' CLOSE '*)
-    if [ "$last" != "$(cat "$seen" 2>/dev/null)" ]; then
-      printf '%s\n' "$last" > "$seen"
-      msg="$(TZ="${KIT_TZ:-America/New_York}" date '+%-I:%M %p') lane $lane: $last (written before this watcher was armed)"
-      echo "$msg"; command -v notify-send >/dev/null 2>&1 && notify-send "Lane $lane" "$last" 2>/dev/null
-      rm -f -- "$pidfile"; exit 0
-    fi ;;
-esac
-end=$(( $(date +%s) + ${CAP:-43200} ))
+known=$(tail -n 1 "$seen" 2>/dev/null)
+from=
+[ -n "$known" ] && from=$(grep -nxF -e "$known" "$status" | tail -n 1 | cut -d: -f1)
+[ -n "$from" ] || from=$(grep -n ' START ' "$status" | tail -n 1 | cut -d: -f1)
 say() {
   msg="$(TZ="${KIT_TZ:-America/New_York}" date '+%-I:%M %p') lane $lane: $1"
   echo "$msg"
   command -v notify-send >/dev/null 2>&1 && notify-send "Lane $lane" "$1" 2>/dev/null
   return 0
 }
+# Print every CLOSE after line $from, record the last one, and exit 0. Return if there is none.
+# The record comes after the printing, so a watcher killed in between repeats a close, never loses one.
+report_closes() {
+  local new line
+  new=$(tail -n +"$((${from:-0} + 1))" "$status" | grep ' CLOSE ') || return 0
+  while IFS= read -r line; do say "$line${1:-}"; done <<< "$new"
+  printf '%s\n' "$new" | tail -n 1 > "$seen"
+  rm -f -- "$pidfile"; exit 0
+}
+report_closes " (written before this watcher was armed)"
+end=$(( $(date +%s) + ${CAP:-43200} ))
 while [ "$(date +%s)" -lt "$end" ]; do
-  new=$(tail -n +"$((start + 1))" "$status" | grep -m1 ' CLOSE ' || true)
-  if [ -n "$new" ]; then printf '%s\n' "$new" > "$seen"; say "$new"; rm -f -- "$pidfile"; exit 0; fi
+  report_closes
   if [ -n "$pane" ]; then
     screen=$("$TM" capture-pane -p -J -t "$pane" -S -40 2>/dev/null | grep -v '^\s*$' | tail -15)
     hit=$(printf '%s\n' "$screen" | grep -E -m1 -e "$patterns" || true)
