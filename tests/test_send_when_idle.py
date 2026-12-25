@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for the pane lock in send_when_idle.sh and restart_lane_if_idle.sh, with a stub tmux.
-Standard library only; no real tmux pane is ever touched.
+"""Tests for the pane lock and the missing-pane check in send_when_idle.sh and restart_lane_if_idle.sh,
+with a stub tmux. Standard library only; no real tmux pane is ever touched.
 
 Run:  python3 -m unittest tests.test_send_when_idle -v
 Why: on 2026-12-25 two senders waited on the same pane twice in one morning. Both would have typed at
@@ -22,7 +22,9 @@ HERE = Path(__file__).resolve().parents[1] / "scripts"
 
 # Two panes, each with two names (%1 is s:ONE, %2 is s:TWO). Every key press and paste goes to
 # events.txt. A pane that got a prompt looks idle for 0.3 s more, then busy until 4 s after the Enter,
-# as a real agent does; anything typed into it while it is busy is marked BUSY.
+# as a real agent does; anything typed into it while it is busy is marked BUSY. A file named "blank"
+# makes the panes show nothing. For any other pane it answers as tmux 3.4 does: capture-pane and the
+# typing commands fail, and display-message prints an empty line and exits 0.
 STUB = r"""#!/bin/bash
 d='@DIR@'
 now=${EPOCHREALTIME/[.,]/}
@@ -38,7 +40,15 @@ while [ $# -gt 0 ]; do
     *) text=$1; shift ;;
   esac
 done
-case $pane in s:ONE) pane=%1 ;; s:TWO) pane=%2 ;; esac
+case $pane in
+  s:ONE|%1) pane=%1 ;;
+  s:TWO|%2) pane=%2 ;;
+  ?*) case $cmd in
+        display-message) echo; exit 0 ;;
+        send-keys|paste-buffer) echo "$pane $cmd $text" >> "$d/events.txt" ;;
+      esac
+      echo "can't find pane: $pane" >&2; exit 1 ;;
+esac
 busy=
 if [ -s "$d/$pane.enter" ]; then
   at=$(cat "$d/$pane.enter")
@@ -46,7 +56,7 @@ if [ -s "$d/$pane.enter" ]; then
 fi
 case $cmd in
   display-message) echo "$pane" ;;
-  capture-pane) if [ -n "$busy" ]; then echo 'Working (2s - esc to interrupt)'; else echo '> '; fi ;;
+  capture-pane) if [ -e "$d/blank" ]; then :; elif [ -n "$busy" ]; then echo 'Working (2s - esc to interrupt)'; else echo '> '; fi ;;
   set-buffer) printf '%s' "$text" > "$d/buffer.$buf" ;;
   paste-buffer) echo "$pane paste $(cat "$d/buffer.$buf")$busy" >> "$d/events.txt"; rm -f "$d/buffer.$buf"
                 echo 1 > "$d/$pane.pasted" ;;
@@ -210,6 +220,26 @@ class Senders(unittest.TestCase):
         self.ends(self.start("restart_lane_if_idle.sh", "s:ONE", "fresh", PANE_LOCK_WAIT="1"), within=20)
         self.assertNotIn("/clear", self.events("%1"))
         self.assertIn("another sender is typing", self.logged())
+
+    def assert_pane_gone(self, run: subprocess.Popen) -> None:
+        self.ends(run, code=2, within=20)
+        self.assertRegex(self.logged(), r"\A[^\n]* s:GONE pane gone\n\Z")  # the only line: no "sent", no "restarted"
+        self.assertEqual([], self.events("s:GONE"))
+        self.assertFalse(list(self.lanes.glob("*")), "a lock was taken for a pane that does not exist")
+
+    def test_a_send_to_a_pane_that_does_not_exist_exits_2(self) -> None:
+        self.assert_pane_gone(self.send("s:GONE", "lost"))
+
+    def test_a_restart_of_a_pane_that_does_not_exist_exits_2(self) -> None:
+        self.assert_pane_gone(self.start("restart_lane_if_idle.sh", "s:GONE", "lost"))
+
+    def test_a_pane_that_shows_nothing_is_not_gone(self) -> None:
+        (self.root / "blank").touch()
+        self.ends(self.send("s:ONE", "note"))
+        self.ends(self.start("restart_lane_if_idle.sh", "s:TWO", "fresh"))
+        self.assertIn("paste note", self.events("%1"))
+        self.assertIn("paste fresh", self.events("%2"))
+        self.assertNotIn("pane gone", self.logged())
 
 
 if __name__ == "__main__":

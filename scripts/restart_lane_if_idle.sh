@@ -1,6 +1,7 @@
 #!/bin/bash
 # restart_lane_if_idle.sh TMUX_PANE PROMPT_FILE LOG_FILE
 # Restarts one agent pane with a fresh context, but only when it is safe:
+#   tmux cannot find the pane      -> type nothing, log "pane gone", exit 2 (also for wrong arguments)
 #   busy (working)                 -> leave it alone, exit 0
 #   another sender is typing in it -> wait PANE_LOCK_WAIT seconds, then leave it alone, exit 0
 #   a dialog or sign-in is open    -> do NOT type, log it for the morning report, exit 3
@@ -33,7 +34,9 @@ if [ -s "$PROMPT_FILE" ]; then
   fi
 fi
 pats(){ grep -Ev '^(#|$)' "$here/$1"; }
-tail15(){ tm capture-pane -p -J -t "$P" -S -40 2>/dev/null | grep -v '^\s*$' | tail -15; }
+tail15(){  # fails only if tmux cannot find the pane; a pane that shows nothing is fine
+  local all; all=$(tm capture-pane -p -J -t "$P" -S -40 2>/dev/null) || return 1
+  printf '%s\n' "$all" | grep -v '^\s*$' | tail -15; }
 # The working indicator sits just above the input box, so only the bottom lines count as busy:
 # an old "esc to interrupt" further up is leftover output, not a running agent.
 busy(){ printf '%s\n' "$1" | tail -6 | grep -Eq -e "$(pats busy_patterns.txt)"; }

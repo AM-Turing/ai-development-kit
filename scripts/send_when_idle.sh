@@ -3,8 +3,8 @@
 # Waits (checking every 30 s, up to MAX_MINUTES) until the agent in TMUX_PANE is idle, then types
 # the prompt from PROMPT_FILE. With "clear", it restarts the pane instead (restart_lane_if_idle.sh:
 # clear the context, then the prompt). A dialog in the pane is never typed into: it waits, and logs it.
-# Exit: 0 sent, 1 empty prompt file, 2 pane gone, 3 dialog at restart, 4 still busy at MAX_MINUTES,
-# or another sender held the pane until then.
+# Exit: 0 sent, 1 empty prompt file, 2 pane gone (tmux cannot find it; nothing is typed) or too few
+# arguments, 3 dialog at restart, 4 still busy at MAX_MINUTES, or another sender held the pane until then.
 # Used for scheduled reports to the coordinator and for coord_reset.sh. Env: TMUX_BIN, KIT_TZ,
 # LANE_ROOT, POLL (seconds between checks, default 30), START_WAIT (seconds, default 5).
 #
@@ -22,7 +22,9 @@ here=$(cd "$(dirname "$0")" && pwd); POLL="${POLL:-30}"
 tm(){ "$TM" "$@" 9>&-; }  # 9 is the pane lock; the programs started here must not keep it
 ts(){ TZ="${KIT_TZ:-America/New_York}" date '+%F %-I:%M %p'; }
 pats(){ grep -Ev '^(#|$)' "$here/$1"; }
-tail15(){ tm capture-pane -p -J -t "$P" -S -40 2>/dev/null | grep -v '^\s*$' | tail -15; }
+tail15(){  # fails only if tmux cannot find the pane; a pane that shows nothing is fine
+  local all; all=$(tm capture-pane -p -J -t "$P" -S -40 2>/dev/null) || return 1
+  printf '%s\n' "$all" | grep -v '^\s*$' | tail -15; }
 busy(){ printf '%s\n' "$1" | tail -6 | grep -Eq -e "$(pats busy_patterns.txt)"; }
 [ -s "$PROMPT_FILE" ] || { echo "$(ts) prompt file empty: $PROMPT_FILE" >> "$LOG"; exit 1; }
 deadline=$(( $(date +%s) + MAX * 60 )); locked=
