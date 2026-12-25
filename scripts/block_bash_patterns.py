@@ -20,7 +20,8 @@ Blocked:
     B4 rm/rmdir/unlink/shred/mv on a path built from $VAR, $(...), backticks, or fed by xargs
     B5 find ... -delete / -exec rm under a variable start path
     B6 git -C DIR worktree add with a relative path (git puts it inside DIR)  -> give the absolute path
-    B7 python -c "..." whose double-quoted code holds a backtick or $(      -> write the script to a file
+    B7 python -c "..." (also after -W x / -X y, or joined as -c"...") whose double-quoted code
+       holds a backtick or $(                                              -> write the script to a file
     B0 a line that cannot be parsed and deletes, moves, kills or edits in place
 Nested shells (bash -c '...', sh -c, eval) are checked with the same rules.
 To add a rule, add a function to RULES.
@@ -247,16 +248,39 @@ def rule_python_c_expands(command: str, segs) -> str | None:
         raw = raw[start:]
         if not raw or not re.match(r"^python[0-9]*(\.[0-9]+)*$", os.path.basename(raw[0][0])):
             continue
-        for k, (word, _) in enumerate(raw[1:-1], 1):
-            if re.match(r"^-[A-Za-z]*c$", word):
-                if raw[k + 1][1]:
-                    return ("B7: python -c code in double quotes holds a backtick or $(, so the shell runs "
-                            "that part before Python sees the code. Write the script to a file in " +
-                            LANE_HINT + " with your file tool and run the file.")
-                break
-            if not word.startswith("-"):
-                break
+        if python_c_code_expands(raw):
+            return ("B7: python -c code in double quotes holds a backtick or $(, so the shell runs "
+                    "that part before Python sees the code. Write the script to a file in " +
+                    LANE_HINT + " with your file tool and run the file.")
     return None
+
+
+def python_c_code_expands(raw) -> bool:
+    # Walk python's options: a short-option cluster ends at -c (code), -m (module) or a value
+    # option (-W, -X: the value is the rest of the word or the next word). The code is the next
+    # word after a bare -c, or the rest of the word when it is joined (-c"..." or -Ic"...").
+    k = 1
+    while k < len(raw):
+        word, flagged = raw[k]
+        if word == "--check-hash-based-pycs":
+            k += 2
+        elif word.startswith("--"):
+            k += 1
+        elif re.match(r"^-[A-Za-z]", word):
+            m = re.search(r"[cmWX]", word)
+            if m is None:
+                k += 1
+            elif m.group() == "c":
+                if m.end() < len(word):
+                    return flagged
+                return k + 1 < len(raw) and raw[k + 1][1]
+            elif m.group() == "m":
+                return False
+            else:
+                k += 1 if m.end() < len(word) else 2
+        else:
+            return False
+    return False
 
 
 RULES = [rule_heredoc, rule_sed_in_place, rule_pkill_f, rule_dynamic_delete, rule_worktree_relative,
