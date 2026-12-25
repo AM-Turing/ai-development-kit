@@ -27,6 +27,7 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | `watch_lane.sh` | Wakes on a close line, on a dialog needing a person, or when the lane's context reaches the hand-off line (exit 5, `CTX_LIMIT`, default 75) | After every lane restart |
 | `restart_lane_if_idle.sh` | Restarts a pane only if it is idle with no dialog open; refuses (exit 5) a prompt, or a `BRIEF.md` it names, stamped ahead of the clock | Restarts and timers |
 | `send_when_idle.sh` | Waits until a pane is idle with no dialog open, then types a prompt, or with `clear` restarts it | Scheduled reports; `coord_reset.sh` |
+| `pane_lock.sh` | Lets one script at a time type into a pane; one lock file per pane under `LANE_ROOT` | Sourced by the two scripts above |
 | `context_meter.py` | Claude Code status line: shows the context share and records it per session for the hook | Installed once as the `statusLine` command |
 | `context_reset_hook.py` | After-tool-call hook: at the reset line (default 50 percent), tells the coordinator to hand off and run `coord_reset.sh`, a lane from `lanes/lanes.conf` to close `UNFINISHED` with a handoff, or a kit run as one session to hand off itself | Installed once as a `PostToolUse` hook with `--coordinator-pane SESSION:WINDOW`; user-level when there are lanes |
 | `coord_reset.sh` | The coordinator's reset: refuses a handoff that is stale, over budget or uncommitted, then clears the session when idle and pastes `prompts/coordinator-restart.txt` | When the hook says so, or the owner asks |
