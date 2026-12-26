@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """session_tokens.py - tokens the agent sessions in one folder used since a given time.
 
-usage: session_tokens.py DIR --since "YYYY-MM-DDTHH:MM" [--line | --json]
+usage: session_tokens.py DIR --since "YYYY-MM-DDTHH:MM" [--lane-pane PANE] [--line | --json]
 Read-only. DIR is a worktree or repository; sessions started in it or below it count. --since is
 in KIT_TZ (default America/New_York). Standard library only.
 
@@ -10,6 +10,9 @@ It reads the session logs the tools already keep on disk:
                  assistant message, counted once per message
     Codex CLI    $CODEX_HOME/sessions/**/rollout-*.jsonl (default ~/.codex): the running total in
                  its token_count events
+With --lane-pane (a Claude lane), the session is found by its tmux pane in Claude Code's session registry
+(sessions/PID.json) and all of its tokens count wherever it worked, not only under DIR; another lane's session
+in the same folder does not. No session found: exit 3 and no numbers.
 Gemini CLI keeps no usage log on disk that this script reads, so Gemini sessions count as zero.
 
 Output: in (new input), cached (input read from the prompt cache, billed far lower), out (output,
@@ -27,6 +30,7 @@ import argparse
 import glob
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -71,7 +75,36 @@ def recent(pattern: str, since: datetime) -> list[str]:
     return [p for p in glob.glob(pattern, recursive=True) if os.path.getmtime(p) >= cutoff]
 
 
-def claude(root: str, since: datetime, home: str) -> dict:
+def pane_id(target: str) -> str | None:
+    """The tmux pane id (like %33) of a pane target from lanes.conf, or None. KIT_TMUX names the tmux program."""
+    try:
+        out = subprocess.run([os.environ.get("KIT_TMUX", "tmux"), "display-message", "-p", "-t", target, "#{pane_id}"],
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    got = out.stdout.strip()
+    return got if out.returncode == 0 and got.startswith("%") else None
+
+
+def lane_sessions(target: str, home: str) -> set[str]:
+    """Session ids of the Claude sessions running in the lane's pane, from the session registry Claude Code keeps
+    ($CLAUDE_CONFIG_DIR/sessions/PID.json, each entry names its tmux pane). Empty if the pane or session is unknown."""
+    pane = pane_id(target)
+    found: set[str] = set()
+    if not pane:
+        return found
+    for path in glob.glob(os.path.join(home, "sessions", "*.json")):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                entry = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(entry, dict) and entry.get("sessionId") and str(entry.get("tmux") or "").rsplit(".", 1)[-1] == pane:
+            found.add(str(entry["sessionId"]))
+    return found
+
+
+def claude(root: str, since: datetime, home: str, sessions: set[str] | None = None) -> dict:
     total = {"in": 0, "cached": 0, "out": 0}
     seen = set()
     for path in recent(os.path.join(home, "projects", "**", "*.jsonl"), since):
@@ -79,7 +112,13 @@ def claude(root: str, since: datetime, home: str) -> dict:
             if not isinstance(row, dict) or row.get("type") != "assistant":
                 continue
             when = parse_time(row.get("timestamp"))
-            if when is None or when < since or not inside(row.get("cwd"), root):
+            if when is None or when < since:
+                continue
+            # With session ids, the session counts wherever it worked; without, by the folder it started in.
+            if sessions is not None:
+                if row.get("sessionId") not in sessions:
+                    continue
+            elif not inside(row.get("cwd"), root):
                 continue
             msg = row.get("message") or {}
             usage = msg.get("usage") or {}
@@ -129,11 +168,13 @@ def codex(root: str, since: datetime, home: str) -> dict:
     return total
 
 
-def count(root: str, since: datetime, claude_home: str | None = None, codex_home: str | None = None) -> dict:
+def count(root: str, since: datetime, claude_home: str | None = None, codex_home: str | None = None,
+          sessions: set[str] | None = None) -> dict:
     root = os.path.realpath(root)
     claude_home = claude_home or os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
     codex_home = codex_home or os.environ.get("CODEX_HOME") or str(Path.home() / ".codex")
-    a, b = claude(root, since, claude_home), codex(root, since, codex_home)
+    a = claude(root, since, claude_home, sessions)
+    b = codex(root, since, codex_home) if sessions is None else {"in": 0, "cached": 0, "out": 0}
     return {k: a[k] + b[k] for k in a}
 
 
@@ -141,6 +182,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dir")
     ap.add_argument("--since", required=True, help="YYYY-MM-DDTHH:MM in KIT_TZ")
+    ap.add_argument("--lane-pane", help="the lane's tmux pane from lanes.conf: count that Claude session, wherever it worked")
     out = ap.add_mutually_exclusive_group()
     out.add_argument("--line", action="store_true")
     out.add_argument("--json", action="store_true")
@@ -150,7 +192,14 @@ def main(argv=None) -> int:
     except ValueError:
         print("--since must look like 2026-12-22T09:30", file=sys.stderr)
         return 2
-    t = count(o.dir, since.astimezone(timezone.utc))
+    sessions = None
+    if o.lane_pane:
+        home = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
+        sessions = lane_sessions(o.lane_pane, home)
+        if not sessions:  # a smaller number written as whole is worse than none
+            print(f"no Claude session found in pane {o.lane_pane}; tokens not counted", file=sys.stderr)
+            return 3
+    t = count(o.dir, since.astimezone(timezone.utc), sessions=sessions)
     if o.line:
         print(f"tokens_in={t['in']} tokens_cached={t['cached']} tokens_out={t['out']}")
     elif o.json:
