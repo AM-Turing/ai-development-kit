@@ -43,6 +43,10 @@ fi
 conf="${LANES_CONF:-$here/../lanes/lanes.conf}"
 wt=$(awk -v l="$lane" '$1==l {print $7; exit}' "$conf" 2>/dev/null || true)
 pane=$(awk -v l="$lane" '$1==l && $3=="claude" {print $2; exit}' "$conf" 2>/dev/null || true)
+# A lane the table does not name (no file, or not in it) runs from its own worktree, as a product lane does: the
+# pane its shell runs in (TMUX_PANE) finds its session. A Codex lane that is in the table counts by folder.
+in_conf=$(awk -v l="$lane" '$1==l {print "yes"; exit}' "$conf" 2>/dev/null || true)
+[ -n "$in_conf" ] || pane=${TMUX_PANE:-}
 case $wt in ''|/*) ;; *) wt="$(cd "$(dirname "$conf")/.." && pwd)/$wt" ;; esac
 [ -n "$wt" ] && [ -d "$wt" ] || wt=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 # With no TIP, a linked git worktree that is not the lane's own wins: a slice built in its own worktree
@@ -59,7 +63,7 @@ tip=${4:-$(git -C "$wt" rev-parse --short HEAD 2>/dev/null || echo none)}
 tokens=
 since=$(started "$lane")
 if [ -n "$since" ] && [ -f "$here/session_tokens.py" ]; then
-  # A Claude lane in the table is counted by its own session (found by its pane), wherever that session worked.
+  # A Claude lane is counted by its own session (found by its pane in the table, else by TMUX_PANE), wherever that session worked.
   # If the session cannot be found, the line carries no tokens; a smaller number is never written as whole.
   tokens=$(timeout 60 python3 "$here/session_tokens.py" "$wt" --since "$since" ${pane:+--lane-pane "$pane"} --line 2>/dev/null || true)
 fi

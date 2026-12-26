@@ -44,7 +44,7 @@ class Fixture(unittest.TestCase):
             (self.root / name).mkdir()
         # A fake tmux: the pane target in lanes.conf resolves to a pane id.
         fake = self.root / "tmux"
-        fake.write_text('#!/bin/sh\ncase "$*" in *LANE-Q*) echo %7;; *LANE-R*) echo %8;; *LANE-Z*) echo %9;; *) exit 1;; esac\n')
+        fake.write_text('#!/bin/sh\ncase "$*" in *"-t %7 "*) echo %7;; *LANE-Q*) echo %7;; *LANE-R*) echo %8;; *LANE-Z*) echo %9;; *) exit 1;; esac\n')
         fake.chmod(0o755)
         conf = self.root / "lanes.conf"
         conf.write_text(
@@ -104,6 +104,48 @@ class Count(Fixture):
         self.register(102, "S-R", "%8")
         self.transcript("-one", "S-R", rows("S-R", str(self.root / "worktree"), 5, 1000))
         self.assertIsNone(self.tokens(self.close("z")))
+
+
+class OwnPane(Fixture):
+    """A lane that lanes.conf does not name (a product worktree has no lanes.conf) finds its session from TMUX_PANE."""
+
+    def close_from(self, lane: str, env: dict) -> str:
+        self.env = {**self.env, **env}
+        return self.close(lane)
+
+    def test_a_lane_not_in_lanes_conf_counts_its_session_from_tmux_pane(self) -> None:
+        self.register(101, "S-Q", "%7")
+        text = rows("S-Q", str(self.root / "worktree"), 2, 100) + rows("S-Q", str(self.root / "planning"), 3, 100, 2)
+        self.transcript("-folder", "S-Q", text)
+        self.assertEqual((500, 50, 5), self.tokens(self.close_from("nolane", {"TMUX_PANE": "%7"})))
+
+    def test_no_conf_file_at_all_also_uses_tmux_pane(self) -> None:
+        self.register(101, "S-Q", "%7")
+        self.transcript("-folder", "S-Q", rows("S-Q", str(self.root / "planning"), 3, 100))
+        got = self.close_from("q", {"TMUX_PANE": "%7", "LANES_CONF": str(self.root / "missing.conf")})
+        self.assertEqual((300, 30, 3), self.tokens(got))
+
+    def test_tmux_pane_with_no_session_in_that_pane_gets_no_number(self) -> None:
+        self.transcript("-folder", "S-Q", rows("S-Q", str(self.root / "worktree"), 2, 100))
+        self.assertIsNone(self.tokens(self.close_from("nolane", {"TMUX_PANE": "%7"})))
+
+    def test_a_lane_the_conf_names_keeps_its_conf_pane_over_tmux_pane(self) -> None:
+        self.register(101, "S-Q", "%7")
+        self.register(102, "S-R", "%8")
+        self.transcript("-one", "S-Q", rows("S-Q", str(self.root / "worktree"), 2, 100))
+        self.transcript("-one", "S-R", rows("S-R", str(self.root / "worktree"), 5, 1000))
+        self.assertEqual((200, 20, 2), self.tokens(self.close_from("q", {"TMUX_PANE": "%8"})))
+
+    def test_a_codex_lane_in_the_conf_ignores_tmux_pane(self) -> None:
+        self.register(102, "S-R", "%8")
+        self.transcript("-one", "S-R", rows("S-R", str(self.root / "worktree"), 5, 1000))
+        conf = self.root / "codex.conf"
+        conf.write_text(f"c  ai:LANE-C  codex  m  high  lanes/c/BRIEF.md  {self.root / 'worktree'}\n")
+        # By folder, as before: the same count whatever pane the shell is in.
+        a = self.tokens(self.close_from("c", {"TMUX_PANE": "%8", "LANES_CONF": str(conf)}))
+        b = self.tokens(self.close_from("c", {"TMUX_PANE": "%9"}))
+        self.assertEqual(a, b)
+        self.assertEqual(a, self.tokens(self.close_from("c", {"TMUX_PANE": ""})))
 
 
 if __name__ == "__main__":
