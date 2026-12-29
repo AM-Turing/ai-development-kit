@@ -37,7 +37,8 @@ git -C "$wt" merge-base --is-ancestor "$tip" "$br" 2>/dev/null || { echo "FAIL t
 [ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ] || { echo "FAIL tracked files changed in $wt"; fail=1; }
 if [ -f "$log" ]; then
   grep -qE "^OK|EXIT 0|exit=0|ALL DONE|[0-9]+ passed" "$log" || { echo "FAIL log has no success line (OK, EXIT 0, exit=0, N passed)"; fail=1; }
-  grep -qE "[1-9][0-9]* (failed|error)" "$log" && { echo "FAIL log reports failures"; fail=1; }
+  # A count is a whole word ("passed=19 failed=0" is not "19 failed"); "failed=2", "errors=1" and unittest's "FAILED (" count too.
+  grep -qE "(^|[^[:alnum:]_=.])[1-9][0-9]* (failed|error)|(^|[^[:alnum:]_])(failed|failures|errors?)=[1-9]|^FAILED \(" "$log" && { echo "FAIL log reports failures"; fail=1; }
   grep -iqE "skipped=[1-9]|[1-9][0-9]* skipped" "$log" && echo "WARN skipped tests in the log: the close must give a reason for each"
 else
   echo "FAIL log missing: $log"; fail=1

@@ -11,7 +11,8 @@
 #      files that differ are named.
 # Prints Markdown. With -o OUT it also writes the same text to OUT.
 # Nothing in WORKTREE changes: no checkout, commit, stash, worktree or ref. The merge objects go in a
-# throwaway object folder that is deleted at the end.
+# throwaway object folder that is deleted at the end. It sits in OUT's folder (the lane temp folder)
+# when -o is given, else in TMPDIR.
 # Exit: 0 when (a) and (d) hold, 1 when not, 2 for bad arguments.
 set -u
 
@@ -35,7 +36,10 @@ done
 
 gitdir=$(git -C "$wt" rev-parse --absolute-git-dir)
 objdir=$(git -C "$wt" rev-parse --path-format=absolute --git-path objects)
-work=$(mktemp -d "${TMPDIR:-/tmp}/join_check.XXXXXX") || die "cannot make a work folder"
+workroot=${TMPDIR:-/tmp}
+[ -n "$out" ] && workroot=$(dirname "$out")
+mkdir -p "$workroot" || die "cannot make $workroot"
+work=$(mktemp -d "$workroot/join_check.XXXXXX") || die "cannot make a work folder"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/objects"
 # Every object Git writes for us lands in $work/objects; the real object folder is only read.

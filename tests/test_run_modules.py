@@ -39,6 +39,9 @@ MODULES = {
     "test_bad": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(False)\n",
     "test_skip": "import unittest\nclass T(unittest.TestCase):\n    @unittest.skip('why')\n    def test_a(self):\n        pass\n",
     "test_page_browser": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n",
+    "test_chromium_marker": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.flag = 'CHROMIUM'\n",
+    "test_real_marker": "import unittest\nclass T(unittest.TestCase):\n    def test_real_browser_page(self):\n        pass\n",
+    "test_dash_marker": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.name = 'x_browser'\n",
     "test_heavy": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n",
     "test_guard": ("import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
                    "        want = open('expected_path.txt').read().strip()\n"
@@ -132,6 +135,23 @@ class RunModules(unittest.TestCase):
             self.assertFalse(any(c.startswith("prlimit") for c in calls), calls)
             self.assertTrue(any(c.startswith("timeout 1800 ") for c in calls), calls)
 
+    def test_a_marker_in_the_file_puts_the_module_in_the_memory_scope(self) -> None:
+        mods = ("test_chromium_marker", "test_real_marker", "test_dash_marker", "test_ok")
+        self.run_script(str(self.wt), str(self.names(*mods)), str(self.log))
+        for mod in mods[:3]:
+            calls = self.calls_for(mod)
+            self.assertTrue(any(c.startswith("systemd-run --user --scope -p MemoryMax=4G") for c in calls), (mod, calls))
+            self.assertFalse(any(c.startswith("prlimit") for c in calls), (mod, calls))
+        self.assertTrue(any(c.startswith("prlimit") for c in self.calls_for("test_ok")))
+        # --alone applies the same rule.
+        self.calls.unlink()
+        self.run_script("--alone", str(self.wt), "test_chromium_marker", str(self.log), "1")
+        self.assertTrue(self.calls_for("test_chromium_marker")[0].startswith("systemd-run"))
+
+    def test_help_says_the_scope_rule_in_one_line(self) -> None:
+        out = self.run_script("--help").stdout
+        self.assertTrue(any("CHROMIUM" in ln and "real_browser" in ln and "_browser" in ln for ln in out.splitlines()), out)
+
     def test_settings_come_from_the_file(self) -> None:
         (self.wt / "expected_path.txt").write_text(f"{self.guard}:src")
         self.run_script(str(self.wt), str(self.names("test_guard", "test_heavy")), str(self.log))
@@ -174,6 +194,9 @@ class RunModules(unittest.TestCase):
         self.assertEqual(done.returncode, 2, done.stderr)
         for word in ("RUN_MODULES_CONF", "run_modules.conf", "ai-development-kit", "RUN_MODULES_NO_SETTINGS", "cp "):
             self.assertIn(word, done.stderr)
+        self.assertIn("edit the copied file", done.stderr)
+        self.assertIn("address cap", done.stderr)
+        self.assertNotIn("memory cap", done.stderr)
         self.assertFalse(self.calls.exists(), "a module ran")
         self.assertFalse((self.root / "run.log.out").exists())
 

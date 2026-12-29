@@ -132,6 +132,23 @@ class JoinCheck(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(out.read_text(), r.stdout)
 
+    def test_work_folder_goes_beside_out_else_tmpdir(self) -> None:
+        stubs = self.root / "stubs"
+        stubs.mkdir()
+        seen = self.root / "mktemp.log"
+        (stubs / "mktemp").write_text(f'#!/bin/bash\necho "$@" >> {seen}\nexec /usr/bin/mktemp "$@"\n')
+        (stubs / "mktemp").chmod(0o755)
+        env = {**os.environ, **GIT_ENV, "PATH": f"{stubs}:{os.environ['PATH']}", "TMPDIR": str(self.root / "tmpdir")}
+        (self.root / "tmpdir").mkdir()
+        lane = self.root / "lane"
+        args = [str(self.repo), self.base, self.tip, "h1"]
+        subprocess.run(["bash", str(script()), "-o", str(lane / "out.md"), *args], capture_output=True, text=True, env=env)
+        self.assertIn(f"{lane}/join_check.", seen.read_text())
+        subprocess.run(["bash", str(script()), *args], capture_output=True, text=True, env=env)
+        self.assertIn(f"{self.root / 'tmpdir'}/join_check.", seen.read_text())
+        for folder in (lane, self.root / "tmpdir"):
+            self.assertEqual([p.name for p in folder.glob("join_check.*")], [])
+
     def test_bad_arguments_exit_2(self) -> None:
         self.assertEqual(self.run_check().returncode, 2)
         self.assertEqual(self.run_check(str(self.repo), self.base, self.tip).returncode, 2)

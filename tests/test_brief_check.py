@@ -109,7 +109,7 @@ class BriefCheckTest(unittest.TestCase):
             "owner_page.py --check OUT": "owner-pages",
             "Never run systemctl, git tag or git stash.": "lanes/LANE-RULES.md",
             "No heredocs, no sed -i.": "lanes/LANE-RULES.md",
-            "Never contact 127.0.0.1:8765.": "lanes/LANE-RULES.md",
+            "Never contact 127.0.0.1:4711.": "lanes/LANE-RULES.md",
             "Commit only with git commit -F and a fresh message file.": "lanes/LANE-RULES.md",
         }
         for phrase, pointer in cases.items():

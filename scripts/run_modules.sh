@@ -8,8 +8,8 @@
 # Each module runs as `python3 -m unittest tests.MODULE -v` from WORKTREE with PYTHONPATH=SRC_DIR
 # (default src), AT_A_TIME at once (default 3).
 #   - Most modules: `prlimit --as=4294967296 timeout 1800 python3 ...`.
-#   - Modules named *_browser, and every module in the memory-scope file: inside
-#     `systemd-run --user --scope -p MemoryMax=4G`, with `timeout 1800`, and no prlimit
+#   - A module runs in the memory scope when its name ends in _browser, it is in the memory-scope file, or its test file contains CHROMIUM, real_browser or _browser.
+#     The scope is `systemd-run --user --scope -p MemoryMax=4G` with `timeout 1800` and no prlimit
 #     (an address cap breaks browsers and big caches; a memory scope does not).
 # LOG gets one line per module:  tests.MODULE exit=N Ns <last line of unittest output>
 # and one closing line:          N modules, P passed, F failed, S skipped exit=E
@@ -57,13 +57,14 @@ load_settings() {
     local user=${XDG_CONFIG_HOME:-$HOME/.config}/ai-development-kit
     {
       echo "run_modules.sh: no settings file found, so nothing ran."
-      echo "Without one, tests can reach local services and big modules hit the memory cap."
+      echo "Without one, tests can reach local services and big modules hit the address cap."
       echo "I looked in these three places:"
       echo "  1. the file RUN_MODULES_CONF names (not set or not a file)"
       echo "  2. $here/run_modules.conf"
       echo "  3. $user/run_modules.conf"
       echo "Tell the coordinator. To set up this machine, copy the example to the per-user place:"
       echo "  mkdir -p $user && cp $here/run_modules.conf.example $user/run_modules.conf"
+      echo "Then edit the copied file: the example is all comments, so a plain copy gives no guard."
       echo "A machine with no test guard can run anyway with RUN_MODULES_NO_SETTINGS=1."
     } >&2
     exit 2
@@ -86,12 +87,19 @@ in_memory_scope() {  # in_memory_scope tests.NAME
   return 1
 }
 
+needs_scope() {  # needs_scope WORKTREE tests.NAME
+  local file=$1/tests/${2#tests.}.py
+  [[ $2 == *_browser ]] && return 0
+  in_memory_scope "$2" && return 0
+  [ -f "$file" ] && grep -qE 'CHROMIUM|real_browser|_browser' "$file"
+}
+
 # run_one WORKTREE tests.NAME OUTFILE: prints "exit=N Ns SUMMARY"; the whole output goes to OUTFILE.
 run_one() {
   local wt=$1 mod=$2 out=$3 pp=$SRC_DIR rc start
   [ -n "$TEST_GUARD" ] && pp=$TEST_GUARD:$SRC_DIR
   start=$(date +%s)
-  if [[ $mod == *_browser ]] || in_memory_scope "$mod"; then
+  if needs_scope "$wt" "$mod"; then
     (cd "$wt" && PYTHONPATH=$pp systemd-run --user --scope -p MemoryMax=4G --quiet -- \
       timeout 1800 python3 -m unittest "$mod" -v) > "$out" 2>&1 < /dev/null
   else
