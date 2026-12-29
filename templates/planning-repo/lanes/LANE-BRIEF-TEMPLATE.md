@@ -1,12 +1,14 @@
 <!-- Lane brief. Fill the CAPITALS, keep it under 40 lines, save it as lanes/LANE/BRIEF.md.
-     Do not restate shell or delete rules: the hook enforces them for the lane and its workers.
+     Say only what is new for this slice: the slice-brief skill says how. Limits live in lanes/LANE-RULES.md.
      Do not paste test lists a script can produce.
-     TIME DATE come from tools/stamp.sh, never from memory; the pre-commit hook refuses a header ahead of the clock. -->
+     TIME DATE come from tools/stamp.sh, never from memory; the pre-commit hook refuses a header ahead of the clock.
+     Check it before the restart: tools/brief_check.py lanes/LANE/BRIEF.md --slice SLICE_ID -->
+
 
 **Brief TIME DATE for lane LANE: slice SLICE_ID**
 
 - Model: planner MODEL EFFORT (set by the launch command). Workers: MODEL for REASON, or "no workers" (default under about 5 files).
-- Where: product PRODUCT, worktree WORKTREE, branch BRANCH from BASE_COMMIT. Temp folder $LANE_ROOT/LANE.
+- Where: product PRODUCT, worktree WORKTREE, branch BRANCH from BASE_COMMIT. Owned paths: PATHS. Temp folder $LANE_ROOT/LANE.
 - Issue: ISSUE_IDS, severity, and release (holds VERSION / next release).
 - Other products this can affect: NAMES or "none" (see PROJECTS.md).
 
@@ -29,8 +31,8 @@
 
 **Start:** run `tools/lane_close.sh LANE SLICE_ID START` before anything else.
 
-**Limits:** stop at about 80 tool calls or when context passes about 140k, at a point where tests pass. Size the slice first; if reading it in will pass 100k, stop and say so. Never merge, push, tag, publish or touch anything live.
+**Limits:** `lanes/LANE-RULES.md` holds. Context limit for this slice: PERCENT percent (or "the default"). Size the slice first; if reading it in will pass 100k, stop and say so.
 
-**Decisions:** put them in the close in decision format. Do not ask and wait.
+**Decisions:** DECISION_IDS. Put new ones in the close in decision format. Do not ask and wait.
 
-**Close:** run `tools/lane_close.sh LANE SLICE_ID DONE|UNFINISHED|HOLD`, then write the result packet (under 300 words) at the top of this file: tip commit, what changed per item, tests with counts, what was not run and why, decisions, other products affected, and `Usage: planner MODEL, workers MODEL, turns, peak context`. Then stop and wait.
+**Close:** `tools/lane_close.sh LANE SLICE_ID DONE|UNFINISHED|HOLD`, then the result packet (under 300 words) at the top of this file, with `Usage: planner MODEL, workers MODEL, turns, peak context`. Then stop and wait.
