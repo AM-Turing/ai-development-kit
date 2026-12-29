@@ -10,7 +10,7 @@ The interview choices are alternatives. `grill-me` uses `grilling`. Choose `gril
 
 ## Choose a skill
 
-Pick the entry that matches your task. **Explicit** means you need to ask for the skill by name.
+Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.
 
 ### The direction is open
 
@@ -68,7 +68,7 @@ Pick the entry that matches your task. **Explicit** means you need to ask for th
 
 ### You only need a Claude goal prompt
 
-[`claude-goal`](../../../skills/claude-goal/SKILL.md)
+[`claude-goal`](../../../skills/claude-goal/SKILL.md) · **Explicit**
 
 > Use claude-goal. Turn the export objective into a Claude /goal prompt. Stop after the prompt.
 

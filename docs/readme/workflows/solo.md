@@ -10,7 +10,7 @@ Keep architectural exploration outside a frozen slice unless assigned. Route fai
 
 ## Choose a skill
 
-Pick the entry that matches your task. **Explicit** means you need to ask for the skill by name.
+Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.
 
 ### You have a brief
 

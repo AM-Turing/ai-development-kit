@@ -10,7 +10,7 @@ Choose the deliverable directly. Without a profile, use plain language. Check cl
 
 ## Choose a skill
 
-Pick the entry that matches your task. **Explicit** means you need to ask for the skill by name.
+Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.
 
 ### You want reusable writing guidance
 
@@ -32,7 +32,7 @@ Pick the entry that matches your task. **Explicit** means you need to ask for th
 
 ### You want a profile or short introduction
 
-[`bio-writer`](../../../skills/bio-writer/SKILL.md)
+[`bio-writer`](../../../skills/bio-writer/SKILL.md) · **Explicit**
 
 > Use bio-writer. Write a short company bio using only these verified facts.
 

@@ -89,7 +89,7 @@ Why: every number in a previous project report had a command behind it, which is
 
 ## 7. Write the after-action report
 
-Start a fresh session in the project and ask: "Use the after-action skill. Metrics are in results/aar-metrics.md." The skill lays out the report in the order used by a previous project: summary and largest losses, what worked, your part, one chapter per topic, and the ten changes worth making first. It runs the humanizer before you read it.
+In a fresh project session, invoke `after-action` explicitly and point it to `results/aar-metrics.md`. The skill lays out the report in the order used by a previous project: summary and largest losses, what worked, your part, one chapter per topic, and the ten changes worth making first. It runs the humanizer before you read it.
 
 Read the "your part" section carefully. On a previous project, it found that your strongest moves were short general rules set once and left alone, and your costliest pattern was answering an incident with a new sentence.
 

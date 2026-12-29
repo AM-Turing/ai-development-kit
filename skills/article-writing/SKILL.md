@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Draft one piece
 
-Use on explicit request. Read [Shared rules](../brand-voice/VOICE.md). Leave channel adaptations to content-engine, profile copy to bio-writer and agent instructions to writing-for-agents.
+Use on explicit request. Read [Shared rules](../brand-voice/VOICE.md). For channel adaptations, suggest the user invoke `content-engine`. For profile copy, suggest `bio-writer`. Leave agent instructions to `writing-for-agents`.
 
 ## Establish the point
 

@@ -10,7 +10,7 @@ Cite consequential claims, preserve uncertainty and keep private material local.
 
 ## Choose a skill
 
-Pick the entry that matches your task. **Explicit** means you need to ask for the skill by name.
+Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.
 
 ### You need a factual answer
 
@@ -44,7 +44,7 @@ Pick the entry that matches your task. **Explicit** means you need to ask for th
 
 ### The finding suggests a skill change
 
-[`writing-skills`](../../../skills/writing-skills/SKILL.md)
+[`writing-skills`](../../../skills/writing-skills/SKILL.md) · **Explicit**
 
 > Use writing-skills. Compare the two research triggers and define unseen evaluation cases.
 

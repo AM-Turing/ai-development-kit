@@ -5,19 +5,19 @@ import unittest
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
-EXPLICIT = ("brand-voice", "article-writing", "content-engine")
+EXPLICIT = ("brand-voice", "article-writing", "content-engine", "bio-writer")
 
 
 class Marketing(unittest.TestCase):
     def test_explicit_entries_share_one_reference(self):
-        for name in (*EXPLICIT, "bio-writer"):
+        for name in EXPLICIT:
             with self.subTest(name=name):
                 entry = KIT / "skills" / name / "SKILL.md"
                 self.assertTrue(entry.is_file(), name)
                 body = entry.read_text()
                 header = body.split("---", 2)[1].splitlines()
                 self.assertIn("name: " + name, header)
-                self.assertEqual("disable-model-invocation: true" in header, name in EXPLICIT)
+                self.assertIn("disable-model-invocation: true", header)
                 link = "VOICE.md" if name == "brand-voice" else "../brand-voice/VOICE.md"
                 self.assertIn("](" + link + ")", body)
                 self.assertTrue((entry.parent / link).samefile(KIT / "skills/brand-voice/VOICE.md"))
@@ -47,7 +47,7 @@ class Marketing(unittest.TestCase):
                 cmd = ["bash", KIT / "install_kit.sh", mode, target, "--tools", "local"]
                 subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
                 skills = target / ".agents/skills"
-                refs = ["brand-voice/VOICE.md", "research/EVIDENCE.md", "bio-writer/SKILL.md"]
+                refs = ["brand-voice/VOICE.md", "research/EVIDENCE.md"]
                 for rel in refs + [f"{n}/SKILL.md" for n in EXPLICIT]:
                     self.assertTrue((skills / rel).is_file(), rel)
                     self.assertEqual((skills / rel).read_bytes(), (KIT / "skills" / rel).read_bytes())

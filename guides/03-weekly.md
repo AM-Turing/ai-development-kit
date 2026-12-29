@@ -107,7 +107,7 @@ Anything on the strongest model that did not need it moves down a tier. A slice 
 
 Why: the strongest tier costs several times the small one. Running tests or drafting docs on it is the most common avoidable cost in agent work.
 
-If skill selection was wrong or a skill changed, use `writing-skills` to audit the affected entries and compare a failing prompt with a neighboring task. Keep the findings separate from product gate results.
+If skill selection was wrong or a skill changed, explicitly invoke `writing-skills` to audit the affected entries and compare a failing prompt with a neighboring task. Keep the findings separate from product gate results.
 
 ## Monthly
 

@@ -1,6 +1,7 @@
 ---
 name: bio-writer
-description: Write or revise a personal or company profile bio, LinkedIn headline or About section, social profile or short introduction. Use for profile text, leaving feed posts and articles to their own workflows.
+description: Draft or edit a personal or company bio, headline, About section or short introduction.
+disable-model-invocation: true
 ---
 
 # Write a profile readers can recognize

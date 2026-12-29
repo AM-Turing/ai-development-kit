@@ -1,6 +1,7 @@
 ---
 name: claude-goal
-description: Convert a rambling description of a desired outcome into a polished, autonomous /goal prompt for Claude. Use whenever the user says /claude-goal, "turn this into a goal prompt", "write me a claude prompt", "I want claude to build X, write the prompt", or rambles about something they want made and asks for the prompt that makes it. The output is a single copy-paste prompt, not the build itself. Do NOT use when the user wants the thing built right now in this session; only when they want the PROMPT that will make it happen in a fresh session.
+description: Turn an objective into a copy-ready /goal prompt for a fresh Claude session.
+disable-model-invocation: true
 ---
 
 # Claude Goal Prompt Writer

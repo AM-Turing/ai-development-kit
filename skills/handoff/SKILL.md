@@ -11,16 +11,16 @@ Give the next agent enough context to take one useful step without asking the us
 
 ## Choose the right workflow
 
-If the request is for one of these operations, use the corresponding installed skill instead. If the user also wants a portable summary, write it after the relevant state has been recorded.
+For these operations, use the corresponding installed skill when available. For an explicit-only entry, tell the user which skill to invoke and leave the operation pending. If the user also wants a portable summary, write it after the relevant state has been recorded.
 
 | Operation | Skill |
 | --- | --- |
 | Reset or recover a coordinator session | `coord-restart` |
 | Start, resume, pause, or close an engineering slice | `start-slice` |
 | Check a worker's reported result | `validate-close` |
-| Maintain a multi-session decision map | `wayfinder` |
+| Maintain a multi-session decision map | `wayfinder` (explicit only) |
 | Record an owner decision or pending question | `decisions` |
-| Review a completed project or release | `after-action` |
+| Review a completed project or release | `after-action` (explicit only) |
 
 A brief cannot satisfy a required close, approval, or state update. If a required workflow is unavailable, identify the gap and leave that operation pending. You may still provide a requested summary.
 

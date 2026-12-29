@@ -1,6 +1,7 @@
 ---
 name: writing-skills
-description: Use to design or revise a skill, audit a skill collection, or evaluate invocation, overlap and regressions. Use writing-for-agents for general instruction editing.
+description: Design, revise or audit skills and evaluate their triggers and regressions.
+disable-model-invocation: true
 ---
 
 # Engineer and evaluate a skill

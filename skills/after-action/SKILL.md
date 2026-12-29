@@ -1,6 +1,7 @@
 ---
 name: after-action
-description: Use at the end of a project, phase or major release to write the after-action report: measured numbers, what worked, what cost time, root causes, and the changes to carry into the kit.
+description: Write an evidence-based report after a project, phase or major release.
+disable-model-invocation: true
 ---
 
 # Write the after-action report

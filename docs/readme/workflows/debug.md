@@ -10,7 +10,7 @@ A skip leaves the requirement unverified. Keep the original logs and verdicts. A
 
 ## Choose a skill
 
-Pick the entry that matches your task. **Explicit** means you need to ask for the skill by name.
+Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.
 
 ### A module failed or skipped
 
@@ -50,7 +50,7 @@ Pick the entry that matches your task. **Explicit** means you need to ask for th
 
 ### A phase or release has ended
 
-[`after-action`](../../../skills/after-action/SKILL.md)
+[`after-action`](../../../skills/after-action/SKILL.md) · **Explicit**
 
 > Use after-action. Write an evidence-based report on recurring export failures and their cost.
 

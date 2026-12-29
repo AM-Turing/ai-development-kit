@@ -150,7 +150,9 @@ Invoke `to-spec` and `to-tickets` explicitly. The default tracker writes `.scrat
 
 ## Skills
 
-Ask for a skill by name. Where a client lacks skill discovery, read `.agents/skills/<name>/SKILL.md` in the installed project.
+The [workflow guides](#skill-workflow) mark skills you request by name as **Explicit**. For example, use `/bio-writer` in Claude Code or `$bio-writer` in Codex. Automatic skills can also be requested directly.
+
+The inventory reads `SKILL.md`. Each explicit skill pairs Claude Code’s `disable-model-invocation: true` with Codex’s `policy.allow_implicit_invocation: false` in the skill’s `agents/openai.yaml`. Other clients may handle these settings differently. Where a client lacks discovery, point it to `.agents/skills/<name>/SKILL.md` in the installed project. Invocation never grants additional permissions.
 
 | Kind | Skills |
 | --- | --- |

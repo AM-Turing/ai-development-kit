@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Adapt one source across channels
 
-Use on explicit request. Read [Shared rules](../brand-voice/VOICE.md). A standalone long-form issue belongs to article-writing. A personal profile belongs to bio-writer.
+Use on explicit request. Read [Shared rules](../brand-voice/VOICE.md). For a standalone long-form issue, suggest the user invoke `article-writing`. For a profile, suggest `bio-writer`.
 
 1. Identify the source version, authorized audience, requested channels, objective and constraints. If the source is missing, request a cleared asset or approved facts. A published article can still contain material outside the new audience’s permissions.
 2. List the usable facts and examples with source IDs and qualifications. Choose one angle per draft. Keep an unsupported promise out of every variant. Recheck the mapping after source revisions.
