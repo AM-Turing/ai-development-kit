@@ -34,6 +34,14 @@
 # coordinator. A machine with no guard can set RUN_MODULES_NO_SETTINGS=1 to run anyway.
 # Also: SRC_DIR (default src).
 #
+# A stray .git above the temp folder: some sandboxes make an empty .git in /tmp for the length of one
+# command, and the product refuses any folder under a .git. Before each module the script looks for a
+# .git in the temp folder (${TMPDIR:-/tmp}) and every folder above it. If one is there it waits, checking
+# every 2 seconds, up to TMPGIT_WAIT seconds (default 600; 0 means do not wait), and prints one plain
+# line on stderr. On timeout the module starts anyway. A module that started while a .git was there, or
+# during whose run one appeared (one check a second for the whole run), gets " tmpgit" at the end of its
+# LOG line. Counts, exit codes and pass or fail never change. The script never makes or removes a .git.
+#
 # This script never wraps itself in prlimit and never reads from a stream. Needs no network.
 # Exit: 0 all passed, 1 some failed, 2 bad arguments or a missing tool.
 set -u
@@ -94,11 +102,52 @@ needs_scope() {  # needs_scope WORKTREE tests.NAME
   [ -f "$file" ] && grep -qE 'CHROMIUM|real_browser|_browser' "$file"
 }
 
+stray_git() {  # prints the first .git found in the temp folder or above it; exit 1 when none
+  local d
+  d=$(readlink -f "${TMPDIR:-/tmp}" 2> /dev/null) || d=${TMPDIR:-/tmp}
+  while :; do
+    if [ -e "${d%/}/.git" ] || [ -L "${d%/}/.git" ]; then echo "${d%/}/.git"; return 0; fi
+    [ "$d" = / ] && return 1
+    d=$(dirname "$d")
+  done
+}
+
+tmpgit_wait() {  # waits out a stray .git; says so once per run
+  local max=${TMPGIT_WAIT:-600} waited=0 found
+  case $max in ''|*[!0-9]*) max=600 ;; esac
+  found=$(stray_git) || return 0
+  while [ "$waited" -lt "$max" ]; do
+    if mkdir "$TMPGIT_SAID" 2> /dev/null; then
+      echo "run_modules.sh: another program (for example a sandbox) made $found. Waiting for it to go away, up to $max seconds." >&2
+    fi
+    sleep 2; waited=$((waited + 2))
+    stray_git > /dev/null || return 0
+  done
+}
+
+tmpgit_poll() {  # one check a second for the whole run; writes the time of each sighting
+  while :; do
+    stray_git > /dev/null && date +%s.%N >> "$TMPGIT_SEEN"
+    sleep 1
+  done
+}
+
+tmpgit_start() {  # tmpgit_start OUTDIR: sets the sighting files and starts the poller
+  TMPGIT_SAID=$1/.tmpgit.said TMPGIT_SEEN=$1/.tmpgit.seen
+  rm -rf "$TMPGIT_SAID" "$TMPGIT_SEEN"
+  export TMPGIT_SAID TMPGIT_SEEN
+  tmpgit_poll &
+  TMPGIT_POLLER=$!
+  trap 'kill "$TMPGIT_POLLER" 2> /dev/null' EXIT
+}
+
 # run_one WORKTREE tests.NAME OUTFILE: prints "exit=N Ns SUMMARY"; the whole output goes to OUTFILE.
 run_one() {
-  local wt=$1 mod=$2 out=$3 pp=$SRC_DIR rc start
+  local wt=$1 mod=$2 out=$3 pp=$SRC_DIR rc start end fs fe mark=''
   [ -n "$TEST_GUARD" ] && pp=$TEST_GUARD:$SRC_DIR
-  start=$(date +%s)
+  tmpgit_wait
+  stray_git > /dev/null && mark=' tmpgit'
+  start=$(date +%s) fs=$(date +%s.%N)
   if needs_scope "$wt" "$mod"; then
     (cd "$wt" && PYTHONPATH=$pp systemd-run --user --scope -p MemoryMax=4G --quiet -- \
       timeout 1800 python3 -m unittest "$mod" -v) > "$out" 2>&1 < /dev/null
@@ -107,7 +156,12 @@ run_one() {
       timeout 1800 python3 -m unittest "$mod" -v) > "$out" 2>&1 < /dev/null
   fi
   rc=$?
-  echo "exit=$rc $(( $(date +%s) - start ))s $(grep -v '^[[:space:]]*$' "$out" | tail -n 1)"
+  end=$(date +%s) fe=$(date +%s.%N)
+  if [ -z "$mark" ] && [ -f "$TMPGIT_SEEN" ] \
+     && awk -v s="$fs" -v e="$fe" '$1 >= s && $1 <= e {f = 1} END {exit !f}' "$TMPGIT_SEEN"; then
+    mark=' tmpgit'
+  fi
+  echo "exit=$rc $(( end - start ))s $(grep -v '^[[:space:]]*$' "$out" | tail -n 1)$mark"
 }
 
 need_tools() {
@@ -122,6 +176,7 @@ case ${1:-} in
   --one)  # internal: run one module, write its log line to LINEFILE
     shift; load_settings
     wt=$1 mod=$2 outdir=$3
+    : "${TMPGIT_SAID:=$outdir/.tmpgit.said}"
     line=$(run_one "$wt" "$mod" "$outdir/$mod.txt")
     echo "$mod $line" > "$outdir/$mod.line"
     exit 0 ;;
@@ -132,6 +187,7 @@ case ${1:-} in
     [ -d "$wt" ] || { echo "run_modules.sh: no such folder: $wt" >&2; exit 2; }
     need_tools; load_settings
     outdir=$log.out; mkdir -p "$outdir"; : > "$log"
+    tmpgit_start "$outdir"
     passed=0 i=1
     while [ "$i" -le "$k" ]; do
       line=$(run_one "$wt" "$mod" "$outdir/$mod.alone$i.txt")
@@ -160,7 +216,8 @@ done < "$list"
 self=$(readlink -f "$0")
 wt=$(readlink -f "$wt"); outdir=$log.out
 rm -rf "$outdir"; mkdir -p "$outdir"; : > "$log"
-printf '%s\n' "${mods[@]}" | xargs -P "$par" -I{} "$self" --one "$wt" {} "$outdir" > /dev/null 2>&1 || true
+tmpgit_start "$outdir"
+printf '%s\n' "${mods[@]}" | xargs -P "$par" -I{} "$self" --one "$wt" {} "$outdir" > /dev/null || true
 
 passed=0 failed=0 skipped=0
 for m in "${mods[@]}"; do

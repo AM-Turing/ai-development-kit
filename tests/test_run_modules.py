@@ -12,6 +12,8 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -43,6 +45,8 @@ MODULES = {
     "test_real_marker": "import unittest\nclass T(unittest.TestCase):\n    def test_real_browser_page(self):\n        pass\n",
     "test_dash_marker": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.name = 'x_browser'\n",
     "test_heavy": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n",
+    "test_appears": ("import os, time, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+                     "        os.mkdir(os.environ['STRAY']); time.sleep(2.5); os.rmdir(os.environ['STRAY'])\n"),
     "test_guard": ("import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
                    "        want = open('expected_path.txt').read().strip()\n"
                    "        self.assertEqual(os.environ['PYTHONPATH'], want)\n"),
@@ -53,6 +57,10 @@ class RunModules(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        # A fake temp folder with a fake .git above it; the real /tmp and $HOME are never touched.
+        self.fake_tmp = self.root / "x" / "tmp"
+        self.fake_tmp.mkdir(parents=True)
+        self.stray = self.root / "x" / ".git"
         self.wt = self.root / "wt"
         (self.wt / "tests").mkdir(parents=True)
         (self.wt / "src").mkdir()
@@ -85,7 +93,8 @@ class RunModules(unittest.TestCase):
         gone = ("TEST_GUARD", "MEMORY_SCOPE_FILE", "RUN_MODULES_CONF", "RUN_MODULES_NO_SETTINGS", "XDG_CONFIG_HOME")
         base = {k: v for k, v in os.environ.items() if k not in gone}
         base.update(PATH=f"{self.stubs}:{os.environ['PATH']}", CALLS=str(self.calls),
-                    RUN_MODULES_CONF=str(self.conf), XDG_CONFIG_HOME=str(self.root / "xdg-empty"))
+                    RUN_MODULES_CONF=str(self.conf), XDG_CONFIG_HOME=str(self.root / "xdg-empty"),
+                    TMPDIR=str(self.fake_tmp), TMPGIT_WAIT="0", STRAY=str(self.stray))
         base.update(extra)
         return base
 
@@ -249,6 +258,45 @@ class RunModules(unittest.TestCase):
         empty = self.root / "empty.txt"
         empty.write_text("# nothing\n")
         self.assertEqual(self.run_script(str(self.wt), str(empty), str(self.log)).returncode, 2)
+
+    def test_waits_for_a_stray_git_and_marks_nothing_when_it_goes(self) -> None:
+        self.stray.mkdir()
+        threading.Timer(3.0, self.stray.rmdir).start()
+        start = time.time()
+        done = self.run_script(str(self.wt), str(self.names("test_ok")), str(self.log), TMPGIT_WAIT="30")
+        self.assertGreaterEqual(time.time() - start, 2.0, done.stderr)
+        self.assertEqual(done.stderr.count("another program"), 1, done.stderr)
+        self.assertIn(str(self.stray), done.stderr)
+        self.assertNotIn("tmpgit", self.log.read_text())
+        self.assertEqual(done.returncode, 0)
+
+    def test_starts_anyway_after_the_wait_and_marks_the_module(self) -> None:
+        self.stray.mkdir()
+        done = self.run_script(str(self.wt), str(self.names("test_ok", "test_bad")), str(self.log), TMPGIT_WAIT="2")
+        lines = self.log.read_text().splitlines()
+        self.assertRegex(lines[0], r"^tests\.test_ok exit=0 \d+s .* tmpgit$")
+        self.assertRegex(lines[1], r"^tests\.test_bad exit=1 \d+s .* tmpgit$")
+        self.assertEqual(lines[-1], "2 modules, 1 passed, 1 failed, 0 skipped exit=1")
+        self.assertEqual(done.returncode, 1)
+
+    def test_marks_a_module_during_whose_run_a_stray_git_appeared(self) -> None:
+        done = self.run_script(str(self.wt), str(self.names("test_appears", "test_ok")), str(self.log), "1")
+        lines = self.log.read_text().splitlines()
+        self.assertRegex(lines[0], r"^tests\.test_appears exit=0 \d+s .* tmpgit$", self.log.read_text())
+        self.assertNotIn("tmpgit", lines[1])
+        self.assertEqual(done.returncode, 0)
+
+    def test_no_stray_git_means_no_wait_line_and_no_mark(self) -> None:
+        done = self.run_script(str(self.wt), str(self.names("test_ok")), str(self.log), TMPGIT_WAIT="30")
+        self.assertNotIn("another program", done.stderr)
+        self.assertNotIn("tmpgit", self.log.read_text())
+
+    def test_alone_mode_waits_and_marks_too(self) -> None:
+        self.stray.mkdir()
+        done = self.run_script("--alone", str(self.wt), "test_ok", str(self.log), "2", TMPGIT_WAIT="2")
+        self.assertEqual(done.stderr.count("another program"), 1, done.stderr)
+        self.assertEqual(len([ln for ln in self.log.read_text().splitlines() if ln.endswith("tmpgit")]), 2)
+        self.assertEqual(done.returncode, 0)
 
     def close(self) -> subprocess.CompletedProcess:
         repo = self.root / "repo"
