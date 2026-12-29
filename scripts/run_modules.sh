@@ -19,12 +19,19 @@
 # Alone mode reruns one module K times (default 3), to tell noise from a real failure. LOG gets one
 # line per run and a last line:  tests.MODULE alone: P of K passed   (exit 0 only when P is K).
 #
-# Settings that differ per machine live in a settings file, never in this script. The file is
-# RUN_MODULES_CONF if set, else run_modules.conf beside this script. It is bash, two names:
+# Settings that differ per machine live in a settings file, never in this script. The first file
+# found wins, in this order:
+#   1. the file RUN_MODULES_CONF names
+#   2. run_modules.conf beside this script
+#   3. ${XDG_CONFIG_HOME:-$HOME/.config}/ai-development-kit/run_modules.conf
+# It is bash, two names:
 #   TEST_GUARD=/path/to/folder       folder put first on PYTHONPATH, to keep tests off local services
 #   MEMORY_SCOPE_FILE=/path/to/list  modules (one per line) that need the memory-scope cap
-# A relative MEMORY_SCOPE_FILE is read from the settings file's folder. An environment variable of
-# the same name beats the file. With neither, no guard is added and only *_browser modules get the scope.
+# A relative MEMORY_SCOPE_FILE is read from the folder of the real settings file (a symlink is
+# followed first). An environment variable of the same name beats the file.
+# If no settings file is found and neither variable is set, the script refuses (exit 2) and runs
+# nothing: without them, tests reach local services and big modules hit the address cap. Tell the
+# coordinator. A machine with no guard can set RUN_MODULES_NO_SETTINGS=1 to run anyway.
 # Also: SRC_DIR (default src).
 #
 # This script never wraps itself in prlimit and never reads from a stream. Needs no network.
@@ -36,11 +43,30 @@ usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 load_settings() {
   local env_guard=${TEST_GUARD-} env_mem=${MEMORY_SCOPE_FILE-}
   local have_guard=${TEST_GUARD+x} have_mem=${MEMORY_SCOPE_FILE+x}
-  local conf=${RUN_MODULES_CONF:-$(dirname "$0")/run_modules.conf}
+  local conf='' c
+  for c in "${RUN_MODULES_CONF:-}" "$(dirname "$0")/run_modules.conf" \
+           "${XDG_CONFIG_HOME:-$HOME/.config}/ai-development-kit/run_modules.conf"; do
+    [ -n "$c" ] && [ -f "$c" ] && { conf=$(readlink -f "$c"); break; }
+  done
   TEST_GUARD= MEMORY_SCOPE_FILE=
-  if [ -f "$conf" ]; then
+  if [ -n "$conf" ]; then
     . "$conf"
     case $MEMORY_SCOPE_FILE in ''|/*) ;; *) MEMORY_SCOPE_FILE=$(dirname "$conf")/$MEMORY_SCOPE_FILE ;; esac
+  elif [ -z "$have_guard$have_mem" ] && [ -z "${RUN_MODULES_NO_SETTINGS:-}" ]; then
+    local here; here=$(dirname "$(readlink -f "$0")")
+    local user=${XDG_CONFIG_HOME:-$HOME/.config}/ai-development-kit
+    {
+      echo "run_modules.sh: no settings file found, so nothing ran."
+      echo "Without one, tests can reach local services and big modules hit the memory cap."
+      echo "I looked in these three places:"
+      echo "  1. the file RUN_MODULES_CONF names (not set or not a file)"
+      echo "  2. $here/run_modules.conf"
+      echo "  3. $user/run_modules.conf"
+      echo "Tell the coordinator. To set up this machine, copy the example to the per-user place:"
+      echo "  mkdir -p $user && cp $here/run_modules.conf.example $user/run_modules.conf"
+      echo "A machine with no test guard can run anyway with RUN_MODULES_NO_SETTINGS=1."
+    } >&2
+    exit 2
   fi
   [ -n "$have_guard" ] && TEST_GUARD=$env_guard
   [ -n "$have_mem" ] && MEMORY_SCOPE_FILE=$env_mem

@@ -30,7 +30,7 @@ It prints `tests.test_x alone: P of 3 passed`. A failure is noise only if it pas
 ## Rules
 - Never wrap the script in `prlimit`, and never pipe an endless stream into it. It applies its own limits.
 - Modules ending in `_browser`, and the ones in the memory-scope list, run in a memory scope instead. The script chooses.
-- Machine settings come from `tools/run_modules.conf` (or the file `RUN_MODULES_CONF` names). If the script says a setting is missing, tell the owner. Do not edit the script.
+- Machine settings come from the first file it finds: the one `RUN_MODULES_CONF` names, `run_modules.conf` beside the script, then `~/.config/ai-development-kit/run_modules.conf`. If the script refuses because it finds no settings file, tell the coordinator. Do not edit the script and do not set `RUN_MODULES_NO_SETTINGS=1` yourself.
 - The full gate is a different command. Run it only when the brief names it.
 
 ## In the close

@@ -1,5 +1,8 @@
-# Copy to run_modules.conf (beside run_modules.sh) and edit. Plain bash. Environment variables of the
-# same names beat this file. Without a file, no guard is added and only *_browser modules get the scope.
+# Copy to run_modules.conf and edit. Plain bash. run_modules.sh uses the first file it finds:
+# the one RUN_MODULES_CONF names, run_modules.conf beside the script, then
+# ${XDG_CONFIG_HOME:-$HOME/.config}/ai-development-kit/run_modules.conf. A symlink works; a relative
+# MEMORY_SCOPE_FILE is read beside the link's target. Environment variables of the same names beat this
+# file. With no file and no variables the script refuses to run; RUN_MODULES_NO_SETTINGS=1 overrides that.
 
 # A folder put first on PYTHONPATH, holding a sitecustomize or stub that keeps tests off local services.
 #TEST_GUARD=/path/to/test-guard

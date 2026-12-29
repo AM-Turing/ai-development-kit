@@ -79,8 +79,10 @@ class RunModules(unittest.TestCase):
         return path
 
     def env(self, **extra: str) -> dict:
-        base = {k: v for k, v in os.environ.items() if k not in ("TEST_GUARD", "MEMORY_SCOPE_FILE", "RUN_MODULES_CONF")}
-        base.update(PATH=f"{self.stubs}:{os.environ['PATH']}", CALLS=str(self.calls), RUN_MODULES_CONF=str(self.conf))
+        gone = ("TEST_GUARD", "MEMORY_SCOPE_FILE", "RUN_MODULES_CONF", "RUN_MODULES_NO_SETTINGS", "XDG_CONFIG_HOME")
+        base = {k: v for k, v in os.environ.items() if k not in gone}
+        base.update(PATH=f"{self.stubs}:{os.environ['PATH']}", CALLS=str(self.calls),
+                    RUN_MODULES_CONF=str(self.conf), XDG_CONFIG_HOME=str(self.root / "xdg-empty"))
         base.update(extra)
         return base
 
@@ -143,6 +145,61 @@ class RunModules(unittest.TestCase):
         (self.wt / "expected_path.txt").write_text(f"{other}:src")
         self.run_script(str(self.wt), str(self.names("test_guard")), str(self.log), TEST_GUARD=str(other))
         self.assertIn("tests.test_guard exit=0", self.log.read_text())
+
+    def bare_env(self) -> dict:
+        """No RUN_MODULES_CONF; the script is copied so no conf sits beside it."""
+        env = self.env()
+        del env["RUN_MODULES_CONF"]
+        return env
+
+    def bare_script(self) -> Path:
+        copy = self.root / "bin"
+        copy.mkdir(exist_ok=True)
+        (copy / "run_modules.sh").write_text(RUN.read_text())
+        (copy / "run_modules.sh").chmod(0o755)
+        return copy / "run_modules.sh"
+
+    def run_bare(self, env: dict, *mods: str) -> subprocess.CompletedProcess:
+        return subprocess.run([str(self.bare_script()), str(self.wt), str(self.names(*mods)), str(self.log)],
+                              capture_output=True, text=True, env=env, timeout=300)
+
+    def test_refuses_without_settings(self) -> None:
+        done = self.run_bare(self.bare_env(), "test_ok")
+        self.assertEqual(done.returncode, 2, done.stderr)
+        for word in ("RUN_MODULES_CONF", "run_modules.conf", "ai-development-kit", "RUN_MODULES_NO_SETTINGS", "cp "):
+            self.assertIn(word, done.stderr)
+        self.assertFalse(self.calls.exists(), "a module ran")
+        self.assertFalse((self.root / "run.log.out").exists())
+
+    def test_per_user_file_is_found(self) -> None:
+        xdg = self.root / "xdg"
+        (xdg / "ai-development-kit").mkdir(parents=True)
+        (xdg / "ai-development-kit" / "run_modules.conf").write_text(f"TEST_GUARD={self.guard}\n")
+        (self.wt / "expected_path.txt").write_text(f"{self.guard}:src")
+        env = self.bare_env()
+        env["XDG_CONFIG_HOME"] = str(xdg)
+        done = self.run_bare(env, "test_guard")
+        self.assertEqual(done.returncode, 0, done.stderr + self.log.read_text())
+
+    def test_symlinked_file_reads_list_beside_its_target(self) -> None:
+        target = self.root / "planning"
+        target.mkdir()
+        (target / "mem.txt").write_text("tests.test_heavy\n")
+        (target / "run_modules.conf").write_text("MEMORY_SCOPE_FILE=mem.txt\n")
+        link = self.root / "elsewhere"
+        link.mkdir()
+        (link / "run_modules.conf").symlink_to(target / "run_modules.conf")
+        env = self.bare_env()
+        env["RUN_MODULES_CONF"] = str(link / "run_modules.conf")
+        self.run_bare(env, "test_heavy")
+        self.assertTrue(self.calls_for("test_heavy")[0].startswith("systemd-run"), self.calls_for("test_heavy"))
+
+    def test_no_settings_override_runs(self) -> None:
+        env = self.bare_env()
+        env["RUN_MODULES_NO_SETTINGS"] = "1"
+        done = self.run_bare(env, "test_ok")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("1 modules, 1 passed", self.log.read_text())
 
     def test_alone_mode_counts_passes(self) -> None:
         done = self.run_script("--alone", str(self.wt), "test_ok", str(self.log), "3")
