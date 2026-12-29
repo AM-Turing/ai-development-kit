@@ -1,120 +1,214 @@
-# ai-dev-kit
+<div align="center">
 
-A starter kit for building software with AI coding agents. It turns the lessons from two of my own write-ups into files, scripts and checks anyone can drop into any new project: *Optimized Development with AI* and the *ForgeCommand 1.0 After Action Report*.
+<h1>ai-dev-kit</h1>
 
-It works with any product and any vendor. Claude Code and Codex CLI are fully wired. Gemini CLI and local models have lighter add-ons that have not been used for any significant projects yet.
+<b>A starter kit for building software with AI coding agents.</b><br>
+<b>Every lesson ships as a script, a hook or a test.</b><br><br>
 
-## Note:
+<i>Write it down once · Enforce it every time</i><br><br>
 
-This project was tailored from my own development efforts, mistakes, and best practices.
+<a href="#what-it-does">What it does</a> · <a href="#get-started">Get started</a> · <a href="#what-is-in-the-box">What is in the box</a> · <a href="#skills">Skills</a> · <a href="#learn-more">Learn more</a> · <a href="#about">About</a><br><br>
 
-## The idea behind it
+<code>bash "$KIT"/install_kit.sh product ~/projects/my-product --tools claude,codex</code><br>
+
+</div>
+<br>
+
+ai-dev-kit turns the lessons from two of my own write-ups, *Optimized Development with AI* and the *ForgeCommand 1.0 After Action Report*, into files, scripts and checks you can drop into any new project. It works with any product and any vendor. Claude Code and Codex CLI are fully wired. Gemini CLI and local models have lighter add-ons that have not been used for any significant project yet.
+
+This kit was tailored from my own development efforts, mistakes and best practices.
+
+Once it is installed, you can ask your agent things like:
+
+- *"Use start-slice on this brief and stop when the tests pass."*
+- *"Use judge-failures on this test run. Is each failure noise, old or mine?"*
+- *"Use to-spec on this conversation, then to-tickets on the spec."*
+- *"Use research offline with these interview notes. Which buyer group should we talk to next?"*
+- *"Use content-engine offline. Turn this release note into a LinkedIn draft and an email teaser."*
+
+---
+
+## What it does
 
 Almost every large loss on major development projects had the same cause: a lesson was written down as a sentence when it needed to be a script, a hook, a timer or a test. The sentence rules were broken again and again (here-docs and `sed -i` alone at least six times). The rules enforced by a test or hook never caused a repeat incident.
 
-So this kit ships each lesson as something that runs, plus a short explanation of why it is there.
+So the kit ships each lesson as something that runs, plus a short explanation of why it is there. You get:
+
+- guides for setup, daily work, weekly upkeep and wrap-up;
+- `AGENTS.md`, `STATE.md` and packet templates for a product repository and for a planning repository;
+- tools that block shell habits that are always wrong, keep state files small, record decisions, run tests under memory limits and write the close line of each slice;
+- 41 skills that your agent loads by name; and
+- settings for Claude Code, Codex, Gemini CLI and local models.
+
+The tools use only Python's standard library, bash, git, tmux and systemd, and the research and writing skills work offline.
+
+---
+
+## Get started
+
+You need git, Python 3 and bash. Put the kit in a git repository of its own and set `KIT` to its folder, so every lesson you add later is a commit you can trace. The [setup guide](guides/01-setup.md) covers this in step A4.
+
+1. Read [`guides/00-principles.md`](guides/00-principles.md) once. It is short, and everything else depends on it.
+2. Install the kit into a project. `install_kit.sh` is not executable, so run it with `bash`:
+
+   ```bash
+   # a product you ship on a private GitLab with CI pipelines enabled
+   bash "$KIT"/install_kit.sh product ~/projects/my-product --tools claude,codex --ci gitlab
+   # a personal product on GitHub: no CI file
+   bash "$KIT"/install_kit.sh product ~/projects/my-tool --tools claude,codex
+   # the planning repository that coordinates lanes across products
+   bash "$KIT"/install_kit.sh planning ~/projects/planning --tools claude,codex
+   ```
+
+3. Follow [`guides/01-setup.md`](guides/01-setup.md) to set up your machine and your first project. The installer ends by printing the next steps.
+4. Use [`guides/02-daily.md`](guides/02-daily.md) and [`guides/03-weekly.md`](guides/03-weekly.md) as checklists.
+5. At the end of a release or project, follow [`guides/04-wrap-up.md`](guides/04-wrap-up.md).
+
+The daily guide has a Solo track (one agent session, small efforts) and a Multi-lane track (a coordinator plus two to four lanes, for larger products). Read the Solo track first; the Multi-lane track adds to it.
+
+<details>
+<summary><b>Install options</b></summary>
+
+<br>
+
+| Option | What it does |
+| --- | --- |
+| `product` or `planning` | The kind of repository to set up. |
+| `--tools claude,codex,gemini,local` | Which agent settings to install. The default is `claude,codex`. `local` copies nothing and points you to [`adapters/local/README.md`](adapters/local/README.md). |
+| `--ci gitlab` | Adds the weekly GitLab pipeline. The default, `none`, adds no CI file. |
+| `--dry-run` | Prints what would be copied and changes nothing. |
+| `--update-tools` | Refreshes `tools/` and `.agents/skills/` from the kit. |
+| `--link-agent-docs` | Appends a pointer to `docs/agents/` to an existing `AGENTS.md`, once. |
+
+An ordinary rerun keeps existing file contents. `--update-tools` replaces matching files in `tools/` and `.agents/skills/`, including local edits, so preview with `--dry-run` and compare your customizations first. See setup guide D1.
+
+</details>
+
+<details>
+<summary><b>Specifications and tickets</b></summary>
+
+<br>
+
+Both install modes copy the three project defaults in `docs/agents/` and link them from newly installed `AGENTS.md` files. To add them to an existing project, review the change first:
+
+```bash
+bash "$KIT"/install_kit.sh product ~/projects/my-product --link-agent-docs --dry-run
+```
+
+Then omit `--dry-run` to append the guidance once. Use `planning` for a planning repository. If your own instructions already cover the tracker, omit the flag.
+
+Invoke `to-spec` and `to-tickets` explicitly. The default tracker writes `.scratch/<feature-slug>/spec.md` and numbered files under its `issues/` directory. Edit the target's tracker and labels to change that behavior. Even `--update-tools` preserves those edits. CI selection is independent.
+
+</details>
+
+---
 
 ## What is in the box
 
 | Folder | What it holds | Who owns it after install |
 | --- | --- | --- |
-| `guides/` | Plain-language instructions: setup, daily, weekly, wrap-up, plus principles and model routing | you read these |
+| `guides/` | Plain-language instructions: setup, daily, weekly, wrap-up, plus principles and [model routing](guides/roles-and-models.md) | you read these |
 | `templates/product-repo/` | `AGENTS.md`, `CLAUDE.md`, `STATE.md`, flow page, test lists | you edit these |
 | `templates/planning-repo/` | Coordinator rules, lane table, lane brief, restart prompts, project list | you edit these |
-| `templates/packets/` | Task, result, finding, review brief, worker limits, early stop | you edit these |
-| `scripts/` | Tools installed as `tools/` (standard-library Python and bash); `scripts/README.md` lists them | the kit; refresh with `--update-tools` |
+| `templates/packets/` | Task, result, finding, review brief, worker limits, early stop, brand voice profile | you edit these |
+| `docs/agents/` | Issue tracker, triage label and domain defaults for `to-spec` and `to-tickets` | you edit these |
+| `scripts/` | Tools installed as `tools/`; [`scripts/README.md`](scripts/README.md) lists each one | the kit; refresh with `--update-tools` |
 | `skills/` | Shared skills installed as `.agents/skills/` | the kit |
 | `adapters/` | Settings for Claude Code, Codex, Gemini and local models | you |
 | `ci/` | The weekly GitLab pipeline for business products | you |
 | `tests/` | Tests for the kit itself | the kit |
 
-## Start here
+---
 
-1. Read `guides/00-principles.md` once. It is short and everything else depends on it.
-2. Follow `guides/01-setup.md` to set up your machine and your first project.
-3. Use `guides/02-daily.md` and `guides/03-weekly.md` as checklists.
-4. At the end of a release or project, follow `guides/04-wrap-up.md`.
+## Skills
 
-Each guide has a Solo track (one agent session, small efforts) and a Multi-lane track (a coordinator plus two to four lanes, for larger products). Read the Solo track first; the Multi-lane track adds to it.
+Ask for a skill by name. Where a client lacks skill discovery, read `.agents/skills/<name>/SKILL.md` in the installed project.
 
-## Install in one line
+| Kind | Skills |
+| --- | --- |
+| Running slices and lanes | `start-slice`, `slice-brief`, `run-tests`, `judge-failures`, `join-branches`, `merge-batch`, `validate-close`, `outside-review`, `owner-pages`, `coord-restart`, `decisions`, `manage-worktrees`, `after-action` |
+| Engineering | `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, `codebase-design`, `domain-modeling`, `improve-codebase-architecture`, `prototype` |
+| Specs and planning | `to-spec`, `to-tickets`, `wayfinder`, `handoff`, `claude-goal` |
+| Thinking | `brainstorming`, `grilling`, `grill-me`, `grill-with-docs`, `retro`, `teach` |
+| Research | `research`, `market-research` |
+| Public writing | `brand-voice`, `article-writing`, `content-engine`, `bio-writer` |
+| Writing skills and rules | `writing-skills`, `writing-for-agents` |
 
-```bash
-# a product you ship on a private GitLab with CI pipelines enabled
-bash "$KIT"/install_kit.sh product ~/projects/my-product --tools claude,codex --ci gitlab
-# a personal product on GitHub: no CI file
-bash "$KIT"/install_kit.sh product ~/projects/my-tool --tools claude,codex
-# the planning repository that coordinates lanes across products
-bash "$KIT"/install_kit.sh planning ~/projects/planning --tools claude,codex
-```
+<details>
+<summary><b>Research</b></summary>
 
-An ordinary rerun keeps existing file contents. `--update-tools` replaces matching
-files in `tools/` and `.agents/skills/`, including local edits. Preview with
-`--dry-run` and compare customizations first. See setup guide D1.
+<br>
 
-## Research
+Use `research` for cited factual questions. It works inline with local material. Ask explicitly for `market-research` to compare segments, alternatives or market size. For example, "Use market-research offline with these interview notes. Which buyer group should we interview next, and what would reverse that choice?" Both use `skills/research/EVIDENCE.md` (under `.agents/` after installation). Keep private inputs local. Check what Git tracks before saving sensitive notes.
 
-Use `research` for cited factual questions. It works inline with local material.
-Ask explicitly for `market-research` to compare segments, alternatives or market
-size. For example, “Use market-research offline with these interview notes.
-Which buyer group should we interview next, and what would reverse that choice?”
-Both use `skills/research/EVIDENCE.md` (under `.agents/` after installation).
-Keep private inputs local. Check what Git tracks before saving sensitive notes.
+</details>
 
-## Public writing
+<details>
+<summary><b>Public writing</b></summary>
 
-Ask for the first three skills by name. Where a client lacks skill discovery,
-read the corresponding `.agents/skills/<name>/SKILL.md` in the installed project.
+<br>
 
 | Task | Workflow |
 | --- | --- |
-| Describe the speaker’s style from approved examples | `brand-voice` |
+| Describe the speaker's style from approved examples | `brand-voice` |
 | Write or edit one article, tutorial or standalone newsletter | `article-writing` |
 | Adapt an approved asset for a feed, email, video or calendar | `content-engine` |
 | Write a profile bio or headline | `bio-writer` |
 
-Example request — “Use content-engine offline. Turn this approved release
-note into a LinkedIn draft for operators and an email teaser for managers.
-Keep the pilot limits in both. Return drafts only.”
+Example request: "Use content-engine offline. Turn this approved release note into a LinkedIn draft for operators and an email teaser for managers. Keep the pilot limits in both. Return drafts only."
 
-The [shared guidance](skills/brand-voice/VOICE.md) works without an account
-or a saved profile. The [blank profile](templates/packets/brand-voice.md)
-installs as `docs/templates/brand-voice.md`. Keep an approved project copy
-outside the managed skills tree, for example at `docs/brand/voice.md`.
-Name it in the brief when needed. Check audience and repository access before
-saving. No workflow grants permission to send, schedule or publish.
+The [shared guidance](skills/brand-voice/VOICE.md) works without an account or a saved profile. The [blank profile](templates/packets/brand-voice.md) installs as `docs/templates/brand-voice.md`. Keep an approved project copy outside the managed skills tree, for example at `docs/brand/voice.md`, and name it in the brief when needed. Check audience and repository access before saving. No workflow grants permission to send, schedule or publish.
 
-## Specifications and tickets
+</details>
 
-Both install modes copy the three project defaults in `docs/agents/` and link them
-from newly installed `AGENTS.md` files. Existing projects can review the change with
-`bash install_kit.sh product TARGET --link-agent-docs --dry-run`, then omit
-`--dry-run` to append the guidance once. Use `planning` for a planning repository.
-If your own instructions already cover the tracker, omit the flag.
+<details>
+<summary><b>Skill inventory and evaluation</b></summary>
 
-Invoke `to-spec` and `to-tickets` explicitly. The default tracker writes
-`.scratch/<feature-slug>/spec.md` and numbered files under its `issues/`
-directory. Edit the target's tracker and labels to change that behavior.
-Even `--update-tools` preserves those edits. CI selection is independent.
+<br>
 
-## Skill inventory and evaluation
+From the kit, run `python3 scripts/skill_inventory.py skills`. From an installed project, run `python3 tools/skill_inventory.py .agents/skills`. Choose one tree. The read-only inventory reports what is on disk, including untracked skills. Use `writing-skills` to review overlapping triggers or compare behavior across versions. Its [evaluation guide](skills/writing-skills/EVALUATION.md) explains the checks and their limits. Both workflows work offline.
 
-From the kit run `python3 scripts/skill_inventory.py skills`. From an installed
-project run `python3 tools/skill_inventory.py .agents/skills`. Choose one tree.
-The read-only inventory reports what is on disk, including untracked skills.
-Use `writing-skills` to review overlapping triggers or compare behavior across
-versions. Its [evaluation guide](skills/writing-skills/EVALUATION.md) explains
-the checks and their limits. Both workflows work offline.
+</details>
 
-## Check the kit itself
+---
+
+## Learn more
+
+- [Principles](guides/00-principles.md): why the kit exists and the rules it enforces. Start here.
+- [Setup](guides/01-setup.md), [daily](guides/02-daily.md), [weekly](guides/03-weekly.md) and [wrap-up](guides/04-wrap-up.md): the checklists, each with the exact commands.
+- [Roles and models](guides/roles-and-models.md): which model does which job, and what each slice costs.
+- [The tools](scripts/README.md): what each script does and when you use it.
+- [Adapters](adapters/claude-code/README.md): settings for [Claude Code](adapters/claude-code/README.md), [Codex](adapters/codex/README.md), [Gemini CLI](adapters/gemini/README.md) and [local models](adapters/local/README.md).
+- [Design notes](docs/DESIGN.md): what the kit is for and what it leaves out.
+- [Changelog](CHANGELOG.md): one line for each change to the kit, and the project that taught it.
+
+<details>
+<summary><b>Check the kit itself</b></summary>
+
+<br>
 
 ```bash
 cd "$KIT"
-python3 -m unittest discover -s tests          # the kit's own tests
+python3 -m unittest discover -s tests          # the kit's own tests, about three minutes
 python3 -I scripts/run_hook_tests.py scripts/block_bash_patterns.py
 bash scripts/preflight.sh                       # is this machine ready?
 ```
 
-## Changing the kit
+If you run the tests inside tmux, unset `TMUX` and `TMUX_PANE` first: `env -u TMUX -u TMUX_PANE python3 -m unittest discover -s tests`. The last run that way finished with 270 tests, 4 skipped, none failed.
+
+</details>
+
+<details>
+<summary><b>Changing the kit</b></summary>
+
+<br>
 
 When a project teaches you something new, the wrap-up guide has you change the kit file it affects and add a line to `CHANGELOG.md`. Keep the kit in its own git repository so each lesson is a commit you can trace.
+
+</details>
+
+---
+
+## About
+
+ai-dev-kit is licensed under the MIT License. See [LICENSE](LICENSE) for the terms.
