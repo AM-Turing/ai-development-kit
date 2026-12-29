@@ -1,0 +1,148 @@
+#!/bin/bash
+# run_modules.sh WORKTREE MODULES_FILE LOG [AT_A_TIME]
+# run_modules.sh --alone WORKTREE MODULE LOG [K]
+#
+# Runs unittest modules with the memory caps, so no brief has to repeat them.
+#
+# Run mode. MODULES_FILE has one module per line (test_x or tests.test_x; # starts a comment).
+# Each module runs as `python3 -m unittest tests.MODULE -q` from WORKTREE with PYTHONPATH=SRC_DIR
+# (default src), AT_A_TIME at once (default 3).
+#   - Most modules: `prlimit --as=4294967296 timeout 1800 python3 ...`.
+#   - Modules named *_browser, and every module in the memory-scope file: inside
+#     `systemd-run --user --scope -p MemoryMax=4G`, with `timeout 1800`, and no prlimit
+#     (an address cap breaks browsers and big caches; a memory scope does not).
+# LOG gets one line per module:  tests.MODULE exit=N Ns <last line of unittest output>
+# and one closing line:          N modules, P passed, F failed, S skipped exit=E
+# E is 0 only when every module passed. Each module's whole output is in LOG.out/tests.MODULE.txt.
+# check_close.sh reads this log as it is.
+#
+# Alone mode reruns one module K times (default 3), to tell noise from a real failure. LOG gets one
+# line per run and a last line:  tests.MODULE alone: P of K passed   (exit 0 only when P is K).
+#
+# Settings that differ per machine live in a settings file, never in this script. The file is
+# RUN_MODULES_CONF if set, else run_modules.conf beside this script. It is bash, two names:
+#   TEST_GUARD=/path/to/folder       folder put first on PYTHONPATH, to keep tests off local services
+#   MEMORY_SCOPE_FILE=/path/to/list  modules (one per line) that need the memory-scope cap
+# A relative MEMORY_SCOPE_FILE is read from the settings file's folder. An environment variable of
+# the same name beats the file. With neither, no guard is added and only *_browser modules get the scope.
+# Also: SRC_DIR (default src).
+#
+# This script never wraps itself in prlimit and never reads from a stream. Needs no network.
+# Exit: 0 all passed, 1 some failed, 2 bad arguments or a missing tool.
+set -u
+
+usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
+
+load_settings() {
+  local env_guard=${TEST_GUARD-} env_mem=${MEMORY_SCOPE_FILE-}
+  local have_guard=${TEST_GUARD+x} have_mem=${MEMORY_SCOPE_FILE+x}
+  local conf=${RUN_MODULES_CONF:-$(dirname "$0")/run_modules.conf}
+  TEST_GUARD= MEMORY_SCOPE_FILE=
+  if [ -f "$conf" ]; then
+    . "$conf"
+    case $MEMORY_SCOPE_FILE in ''|/*) ;; *) MEMORY_SCOPE_FILE=$(dirname "$conf")/$MEMORY_SCOPE_FILE ;; esac
+  fi
+  [ -n "$have_guard" ] && TEST_GUARD=$env_guard
+  [ -n "$have_mem" ] && MEMORY_SCOPE_FILE=$env_mem
+  SRC_DIR=${SRC_DIR:-src}
+  export TEST_GUARD MEMORY_SCOPE_FILE SRC_DIR
+}
+
+norm() { local m=${1#tests.}; echo "tests.$m"; }
+
+in_memory_scope() {  # in_memory_scope tests.NAME
+  [ -n "$MEMORY_SCOPE_FILE" ] && [ -f "$MEMORY_SCOPE_FILE" ] || return 1
+  local line
+  while IFS= read -r line; do
+    line=${line%%#*}; line=${line//[[:space:]]/}
+    [ -n "$line" ] && [ "$(norm "$line")" = "$1" ] && return 0
+  done < "$MEMORY_SCOPE_FILE"
+  return 1
+}
+
+# run_one WORKTREE tests.NAME OUTFILE: prints "exit=N Ns SUMMARY"; the whole output goes to OUTFILE.
+run_one() {
+  local wt=$1 mod=$2 out=$3 pp=$SRC_DIR rc start
+  [ -n "$TEST_GUARD" ] && pp=$TEST_GUARD:$SRC_DIR
+  start=$(date +%s)
+  if [[ $mod == *_browser ]] || in_memory_scope "$mod"; then
+    (cd "$wt" && PYTHONPATH=$pp systemd-run --user --scope -p MemoryMax=4G --quiet -- \
+      timeout 1800 python3 -m unittest "$mod" -q) > "$out" 2>&1 < /dev/null
+  else
+    (cd "$wt" && PYTHONPATH=$pp prlimit --as=4294967296 \
+      timeout 1800 python3 -m unittest "$mod" -q) > "$out" 2>&1 < /dev/null
+  fi
+  rc=$?
+  echo "exit=$rc $(( $(date +%s) - start ))s $(grep -v '^[[:space:]]*$' "$out" | tail -n 1)"
+}
+
+need_tools() {
+  local t
+  for t in prlimit systemd-run timeout python3; do
+    command -v "$t" > /dev/null 2>&1 || { echo "run_modules.sh: $t is not installed" >&2; exit 2; }
+  done
+}
+
+case ${1:-} in
+  -h|--help) usage; exit 0 ;;
+  --one)  # internal: run one module, write its log line to LINEFILE
+    shift; load_settings
+    wt=$1 mod=$2 outdir=$3
+    line=$(run_one "$wt" "$mod" "$outdir/$mod.txt")
+    echo "$mod $line" > "$outdir/$mod.line"
+    exit 0 ;;
+  --alone)
+    shift
+    [ $# -ge 3 ] || { usage >&2; exit 2; }
+    wt=$1 mod=$(norm "$2") log=$3 k=${4:-3}
+    [ -d "$wt" ] || { echo "run_modules.sh: no such folder: $wt" >&2; exit 2; }
+    need_tools; load_settings
+    outdir=$log.out; mkdir -p "$outdir"; : > "$log"
+    passed=0 i=1
+    while [ "$i" -le "$k" ]; do
+      line=$(run_one "$wt" "$mod" "$outdir/$mod.alone$i.txt")
+      echo "$mod run $i $line" >> "$log"
+      case $line in exit=0\ *) passed=$((passed + 1)) ;; esac
+      i=$((i + 1))
+    done
+    echo "$mod alone: $passed of $k passed" | tee -a "$log"
+    [ "$passed" -eq "$k" ]; exit $? ;;
+esac
+
+[ $# -ge 3 ] || { usage >&2; exit 2; }
+wt=$1 list=$2 log=$3 par=${4:-3}
+[ -d "$wt" ] || { echo "run_modules.sh: no such folder: $wt" >&2; exit 2; }
+[ -f "$list" ] || { echo "run_modules.sh: no such file: $list" >&2; exit 2; }
+case $par in ''|*[!0-9]*|0) echo "run_modules.sh: AT_A_TIME must be a number above 0" >&2; exit 2 ;; esac
+need_tools; load_settings
+
+mods=()
+while IFS= read -r line; do
+  line=${line%%#*}; line=${line//[[:space:]]/}
+  [ -n "$line" ] && mods+=("$(norm "$line")")
+done < "$list"
+[ ${#mods[@]} -gt 0 ] || { echo "run_modules.sh: $list names no modules" >&2; exit 2; }
+
+self=$(readlink -f "$0")
+wt=$(readlink -f "$wt"); outdir=$log.out
+rm -rf "$outdir"; mkdir -p "$outdir"; : > "$log"
+printf '%s\n' "${mods[@]}" | xargs -P "$par" -I{} "$self" --one "$wt" {} "$outdir" > /dev/null 2>&1 || true
+
+passed=0 failed=0 skipped=0
+for m in "${mods[@]}"; do
+  if [ -f "$outdir/$m.line" ]; then
+    line=$(cat "$outdir/$m.line")
+  else
+    line="$m exit=255 0s no result (the runner died)"
+  fi
+  echo "$line" >> "$log"
+  case $line in
+    "$m exit=0 "*) passed=$((passed + 1)) ;;
+    *) failed=$((failed + 1)) ;;
+  esac
+  n=$(grep -oE 'skipped=[0-9]+' "$outdir/$m.txt" 2> /dev/null | tail -n 1 | cut -d= -f2)
+  skipped=$((skipped + ${n:-0}))
+done
+code=0; [ "$failed" -eq 0 ] || code=1
+echo "${#mods[@]} modules, $passed passed, $failed failed, $skipped skipped exit=$code" | tee -a "$log"
+exit $code

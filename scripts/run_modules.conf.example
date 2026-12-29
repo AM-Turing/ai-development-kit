@@ -1,0 +1,9 @@
+# Copy to run_modules.conf (beside run_modules.sh) and edit. Plain bash. Environment variables of the
+# same names beat this file. Without a file, no guard is added and only *_browser modules get the scope.
+
+# A folder put first on PYTHONPATH, holding a sitecustomize or stub that keeps tests off local services.
+#TEST_GUARD=/path/to/test-guard
+
+# A file of module names (one per line, # for comments) that need the memory-scope cap instead of
+# the address cap. A relative path is read from this file's folder.
+#MEMORY_SCOPE_FILE=run_modules_memory.txt

@@ -29,8 +29,7 @@ If no contract exists, write one from `docs/templates/task.md` and commit it bef
 Write the new test. Run it and see it fail for the right reason. Make the change. Run it and see it pass. Commit in small steps, one logical change each, files staged by name.
 
 ## 6. Verify
-Run `tools/affected_tests.sh . BASE HEAD` and run each listed file, one per call, with output to a file:
-`python3 -m pytest FILE -q > $LANE_ROOT/LANE/run.log 2>&1; tail -n 20 $LANE_ROOT/LANE/run.log`
+Run the tests with the run-tests skill (the modules `tools/affected_tests.sh . BASE HEAD` lists, plus any the brief names).
 Read the failed count before anything else. Never filter it out. A failure is noise only if it passes 3 of 3 alone. Do not run the full gate unless the brief names it.
 
 ## 7. Stop rules

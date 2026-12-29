@@ -26,6 +26,8 @@ Why: a contract settles "is it finished?" before anyone argues about it, and it 
 
 The new test must fail before the change and pass after. The agent runs only the tests `tools/affected_tests.sh` picks from the diff, not the full suite on every edit.
 
+The agent runs them with the `run-tests` skill, which calls `tools/run_modules.sh`: put the module names in a file, then `tools/run_modules.sh WORKTREE MODULES LOG 3`. The script applies the address cap, the memory-scope cap for browser modules and the modules you list in a memory-scope file, a 30-minute timeout, and your test guard folder on `PYTHONPATH`. Copy `tools/run_modules.conf.example` to `tools/run_modules.conf` and set `TEST_GUARD` and `MEMORY_SCOPE_FILE` once per machine; briefs then never repeat caps. `tools/run_modules.sh --alone WORKTREE MODULE LOG 3` reruns one module three times. It needs `prlimit`, `systemd-run` and `timeout`.
+
 Why: a test that never failed may not test anything. Picking tests from the diff replaces "remember to also run X". On a previous project, hand-written test lists that were wrong or incomplete were a leading cause of the 99 acceptance runs that failed.
 
 ### Check the result yourself

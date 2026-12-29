@@ -1,0 +1,37 @@
+---
+name: run-tests
+description: Use when a brief or slice says to run tests, to rerun a failing module alone, or when you are about to write your own test runner script.
+---
+
+# Run tests
+
+Use `tools/run_modules.sh`. It holds the memory caps, the timeout, the test guard and the log format. Do not write your own runner and do not type the caps by hand: a wrong cap fails modules that are fine.
+
+## Pick the modules
+1. Run `tools/affected_tests.sh WORKTREE BASE HEAD`. It lists the test files the diff needs.
+2. Add any module the brief names.
+3. Put one module per line in a file in your lane temp folder, for example `$LANE_ROOT/LANE/modules.txt`. A line is `test_x` or `tests.test_x`. A `#` starts a comment.
+
+## Run them
+```
+tools/run_modules.sh WORKTREE $LANE_ROOT/LANE/modules.txt $LANE_ROOT/LANE/run.log 3
+tail -n 20 $LANE_ROOT/LANE/run.log
+```
+The last argument is how many modules run at once (default 3). The log has one line per module and a closing line such as `5 modules, 4 passed, 1 failed, 0 skipped exit=1`. Each module's full output is in `run.log.out/`, so read a failure there.
+
+Read the failed count first. The exit code is 0 only when every module passed.
+
+## Rerun one module alone
+```
+tools/run_modules.sh --alone WORKTREE tests.test_x $LANE_ROOT/LANE/alone.log 3
+```
+It prints `tests.test_x alone: P of 3 passed`. A failure is noise only if it passes 3 of 3 alone on the same commit.
+
+## Rules
+- Never wrap the script in `prlimit`, and never pipe an endless stream into it. It applies its own limits.
+- Modules ending in `_browser`, and the ones in the memory-scope list, run in a memory scope instead. The script chooses.
+- Machine settings come from `tools/run_modules.conf` (or the file `RUN_MODULES_CONF` names). If the script says a setting is missing, tell the owner. Do not edit the script.
+- The full gate is a different command. Run it only when the brief names it.
+
+## In the close
+Give the counts (modules, passed, failed, skipped), the exit code, and the log path. Give a reason for each skip. If a module failed, say whether it passed 3 of 3 alone.
