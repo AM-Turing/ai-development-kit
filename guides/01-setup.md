@@ -11,8 +11,8 @@ Every step says what to do, why, and the exact command.
 Keep the kit in a git repository of its own. If you cloned it, that is done. If you have it as a zip:
 
 ```bash
-unzip ai-dev-kit.zip -d ~/dev && cd ~/dev/ai-dev-kit
-git init -q && git add . && git commit -qm "ai-dev-kit baseline"
+unzip ai-development-kit.zip -d ~/dev && cd ~/dev/ai-development-kit
+git init -q && git add . && git commit -qm "ai-development-kit baseline"
 ```
 
 Wherever it lives, you point to it once with `KIT` in step A4. Every command in these guides uses `$KIT`.
@@ -41,7 +41,7 @@ Why: the reviewer should be a different model family from the builder. Different
 Add these to `~/.bashrc`, then open a new terminal:
 
 ```bash
-export KIT=~/dev/ai-dev-kit            # where the kit repository lives (change to yours)
+export KIT=~/dev/ai-development-kit            # where the kit repository lives (change to yours)
 export KIT_TZ=America/New_York        # every timestamp the kit writes uses this zone
 export LANE_ROOT=/tmp/agent-lanes      # each lane gets its own temp folder under here
 ```
@@ -173,7 +173,7 @@ Why: planning the week at the reset, with a daily target, avoids the boom and st
 ### B11. First commit
 
 ```bash
-git add -A && git commit -qm "Project skeleton with ai-dev-kit"
+git add -A && git commit -qm "Project skeleton with ai-development-kit"
 ```
 
 For business products on GitLab, push and then create the weekly schedule once (the steps are at the top of `.gitlab-ci.yml`). Personal products have no CI.

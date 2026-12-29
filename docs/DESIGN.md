@@ -1,4 +1,4 @@
-# ai-dev-kit design
+# ai-development-kit design
 
 Approved 2026-12-21. Source material: *Optimized Development with AI* (Edition 1, Nov 2026) and the *ForgeCommand 1.0 After Action Report* (Dec 20, 2026).
 
