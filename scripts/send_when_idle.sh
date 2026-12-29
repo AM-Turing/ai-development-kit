@@ -5,6 +5,8 @@
 # clear the context, then the prompt). A dialog in the pane is never typed into: it waits, and logs it.
 # Exit: 0 sent, 1 empty prompt file, 2 pane gone (tmux cannot find it; nothing is typed) or too few
 # arguments, 3 dialog at restart, 4 still busy at MAX_MINUTES, or another sender held the pane until then.
+# A note (no "clear") for a pane that is a lane's in lanes.conf is not typed when that lane's status.log
+# gets a CLOSE line after the note was queued; one log line says it was skipped, and the exit is 0.
 # Used for scheduled reports to the coordinator and for coord_reset.sh. Env: TMUX_BIN, KIT_TZ,
 # LANE_ROOT, POLL (seconds between checks, default 30), START_WAIT (seconds, default 5).
 #
@@ -26,6 +28,14 @@ tail15(){  # fails only if tmux cannot find the pane; a pane that shows nothing 
   local all; all=$(tm capture-pane -p -J -t "$P" -S -40 2>/dev/null) || return 1
   printf '%s\n' "$all" | grep -v '^\s*$' | tail -15; }
 busy(){ printf '%s\n' "$1" | tail -6 | grep -Eq -e "$(pats busy_patterns.txt)"; }
+# A note queued for a lane that then closes is stale: the close came first (2026-12-28, a hand-off note
+# for lane g). The lane is the row of lanes.conf whose pane is this one; its CLOSE lines are counted now,
+# and a new one by the time the note would be typed means the note is skipped. A restart ("clear") is
+# the next step after a close, so it is never skipped. A pane that is no lane's is typed into as before.
+conf="${LANES_CONF:-$here/../lanes/lanes.conf}"
+lane=$(awk -v p="$P" '$1!~/^#/ && $2==p {print $1; exit}' "$conf" 2>/dev/null || true)
+closes(){ local n=0; [ -n "$lane" ] && n=$(grep -c ' CLOSE ' "${LANE_ROOT:-/tmp/agent-lanes}/$lane/status.log" 2>/dev/null); echo "${n:-0}"; }
+closes_at_queue=$(closes)
 [ -s "$PROMPT_FILE" ] || { echo "$(ts) prompt file empty: $PROMPT_FILE" >> "$LOG"; exit 1; }
 deadline=$(( $(date +%s) + MAX * 60 )); locked=
 while [ "$(date +%s)" -lt "$deadline" ]; do
@@ -43,6 +53,8 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
     echo "$(ts) $P idle; restarting with $PROMPT_FILE" >> "$LOG"
     export PANE_LOCK_HELD="$P"  # the restart goes on under this lock
     exec bash "$here/restart_lane_if_idle.sh" "$P" "$PROMPT_FILE" "$LOG"; fi
+  if [ -n "$lane" ] && [ "$(closes)" -gt "$closes_at_queue" ]; then
+    echo "$(ts) $P skipped $(basename "$PROMPT_FILE") because lane $lane closed after it was queued" >> "$LOG"; exit 0; fi
   # The buffer name has this run's number: tmux shares buffers, and a sender to another pane has its own.
   tm send-keys -t "$P" C-u
   tm set-buffer -b "send-when-idle-$$" -- "$(cat -- "$PROMPT_FILE")"

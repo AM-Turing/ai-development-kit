@@ -35,6 +35,21 @@ SHOULD_MATCH = {
     "from_dot": "from . import MOD\n",
     "from_dot_list": "from . import a, MOD\n",
     "indented": "def f():\n    from mypkg import a, MOD\n",
+    # Later forms (KIT-FOLLOWUPS1): subpackage, alias, comma lists, imports inside a function, and
+    # the dotted name in a string (patch targets, __import__, import_module).
+    "from_subpackage": "from mypkg.runtime import MOD\n",
+    "from_subpackage_list": "from mypkg.runtime import a, MOD\n",
+    "import_dotted_alias": "import mypkg.MOD as y\n",
+    "import_dotted_second": "import mypkg.a, mypkg.MOD\n",
+    "import_plain_second": "import a, MOD\n",
+    "from_alias_list": "from mypkg import a as x, MOD as y\n",
+    "from_continued": "from mypkg import a, \\\n    MOD\n",
+    "in_function_dotted": "def f():\n    import mypkg.MOD as y\n",
+    "in_function_subpackage": "def f():\n    from mypkg.runtime import MOD\n",
+    "in_function_paren": "def f():\n    if True:\n        from mypkg import (\n            a,\n            MOD,\n        )\n",
+    "patch_target": "def f():\n    patch('mypkg.MOD.run', None)\n",
+    "patch_target_sub": "def f():\n    patch(\"mypkg.runtime.MOD.run\", None)\n",
+    "dunder_import": "def f():\n    __import__('mypkg.MOD', fromlist=['x'])\n",
 }
 SHOULD_NOT_MATCH = {
     "word_suffix": "from mypkg import MODy\n",
@@ -43,6 +58,9 @@ SHOULD_NOT_MATCH = {
     "next_line_name": "from mypkg import a\nMOD = 1\n",
     "after_paren": "from mypkg import (\n    a,\n)\nMOD = 1\n",
     "other_dotted": "import mypkg.my_MOD\n",
+    "string_suffix": "def f():\n    patch('mypkg.MODy.run', None)\n",
+    "string_prefix": "def f():\n    patch('mypkg.my_MOD.run', None)\n",
+    "string_other_root": "def f():\n    patch('otherpkg.MOD.run', None)\n",
 }
 
 
@@ -129,6 +147,147 @@ class AffectedTestsImports(unittest.TestCase):
     def test_output_is_sorted_and_unique(self) -> None:
         got = self.listed()
         self.assertEqual(got, sorted(set(got)))
+
+
+class AffectedTestsFixtureUsers(unittest.TestCase):
+    """A changed test module (a shared fixture or helper) also lists the test modules that import it,
+    and those that import those, to a depth of 2 (11-R3i: six fixture users were missed)."""
+
+    FILES = {
+        "test_fixture_base.py": "VALUE = 1\n",
+        "test_orphan.py": "VALUE = 1\n",
+        "test_use_dotted.py": "from tests.test_fixture_base import VALUE\n",
+        "test_use_flat.py": "from test_fixture_base import VALUE\n",
+        "test_use_import.py": "import tests.test_fixture_base\n",
+        "test_use_pkg_list.py": "from tests import a, test_fixture_base\n",
+        "test_use_paren.py": "from tests import (\n    a,\n    test_fixture_base,\n)\n",
+        "test_chain.py": "from tests.test_use_dotted import VALUE\n",
+        "test_deep.py": "from tests.test_chain import VALUE\n",
+        "test_lookalike.py": "from tests.test_fixture_base_extra import VALUE\n",
+        "test_unrelated.py": "VALUE = 1\n",
+    }
+    LISTED = ["test_fixture_base.py", "test_orphan.py", "test_use_dotted.py", "test_use_flat.py",
+              "test_use_import.py", "test_use_pkg_list.py", "test_use_paren.py", "test_chain.py"]
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name) / "repo"
+        (self.root / "src").mkdir(parents=True)
+        (self.root / "tests").mkdir()
+        (self.root / "src" / "mod.py").write_text("X = 1\n")
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "commit.gpgsign", "false")
+        for fname, body in self.FILES.items():
+            (self.root / "tests" / fname).write_text(body)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.base = self.git("rev-parse", "HEAD").strip()
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, env=ENV,
+                              capture_output=True, text=True).stdout
+
+    def listed_after_changing(self, *names: str) -> list[str]:
+        for n in names:
+            (self.root / "tests" / n).write_text("VALUE = 2\n" if n != "test_chain.py" else "VALUE = 3\n")
+        self.git("commit", "-q", "-am", "change")
+        tip = self.git("rev-parse", "HEAD").strip()
+        out = subprocess.run(["bash", str(SCRIPT), str(self.root), self.base, tip], check=True,
+                             capture_output=True, text=True, env={**ENV, "LC_ALL": "C"}).stdout
+        return out.splitlines()
+
+    def test_users_of_a_changed_fixture_are_listed_to_depth_two(self) -> None:
+        got = self.listed_after_changing("test_fixture_base.py", "test_orphan.py")
+        self.assertEqual(sorted(f"tests/{n}" for n in self.LISTED), got)
+
+    def test_a_changed_module_nobody_imports_lists_only_itself(self) -> None:
+        self.assertEqual(["tests/test_orphan.py"], self.listed_after_changing("test_orphan.py"))
+
+    def test_depth_stops_at_two(self) -> None:
+        got = self.listed_after_changing("test_fixture_base.py")
+        self.assertNotIn("tests/test_deep.py", got)
+        self.assertIn("tests/test_chain.py", got)
+
+    def test_a_changed_importer_does_not_list_what_it_imports(self) -> None:
+        self.assertEqual(["tests/test_chain.py", "tests/test_deep.py"],
+                         self.listed_after_changing("test_chain.py"))
+
+
+class AffectedTestsPageFiles(unittest.TestCase):
+    """A changed page file (.js, .css or .html directly under SRC_DIR/*/templates/) lists the test
+    modules whose text names it. Page tests read these files as text or through a browser, so no
+    import leads to them (2026-12-25: a dashboard.js change was accepted without its page tests)."""
+
+    PAGES = ["templates/dashboard.js", "templates/work.js", "templates/work-layout.js", "templates/layout.js",
+             "templates/page.css", "templates/page.html", "templates/quiet.js", "templates/notes.txt",
+             "templates/deep/nested.js", "static/loose.js"]
+    TESTS = {
+        "test_dash_path.py": 'P = ROOT / "templates" / "dashboard.js"\n',
+        "test_dash_url.py": "U = '/static/dashboard.js?v=1'\n",
+        "test_dash_dot.py": 'P = "dashboardxjs"\n',
+        "test_dash_json.py": 'P = "dashboard.json"\n',
+        "test_short.py": 'P = "templates/work.js"\n',
+        "test_long.py": 'P = "templates/work-layout.js"\n',
+        "test_tail.py": 'P = "layout.js"\n',
+        "test_style.py": 'P = "page.css"\n',
+        "test_markup.py": '"""Reads page.html."""\n',
+        "test_others.py": 'P = ["notes.txt", "nested.js", "loose.js"]\n',
+        "helper.py": 'P = "dashboard.js"\n',
+    }
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "repo"
+        (self.root / "tests").mkdir(parents=True)
+        for page in self.PAGES:
+            path = self.root / "src" / "pkg" / page
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("one\n")
+        for fname, body in self.TESTS.items():
+            (self.root / "tests" / fname).write_text(body)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "commit.gpgsign", "false")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, env=ENV,
+                              capture_output=True, text=True).stdout
+
+    def listed_after_changing(self, *pages: str) -> list[str]:
+        for page in pages:
+            (self.root / "src" / "pkg" / page).write_text("two\n")
+        self.git("commit", "-q", "-am", "change")
+        return subprocess.run(["bash", str(SCRIPT), str(self.root), "HEAD~1", "HEAD"], check=True,
+                              capture_output=True, text=True, env={**ENV, "LC_ALL": "C"}).stdout.splitlines()
+
+    def test_a_changed_page_file_lists_every_test_module_that_names_it(self) -> None:
+        self.assertEqual(["tests/test_dash_path.py", "tests/test_dash_url.py"],
+                         self.listed_after_changing("templates/dashboard.js"))
+
+    def test_a_page_file_no_test_names_lists_nothing(self) -> None:
+        self.assertEqual([], self.listed_after_changing("templates/quiet.js"))
+
+    def test_a_name_inside_a_longer_name_does_not_match(self) -> None:
+        self.assertEqual(["tests/test_short.py"], self.listed_after_changing("templates/work.js"))
+        self.assertEqual(["tests/test_long.py"], self.listed_after_changing("templates/work-layout.js"))
+        self.assertEqual(["tests/test_tail.py"], self.listed_after_changing("templates/layout.js"))
+
+    def test_css_and_html_count_and_two_changed_files_give_one_sorted_list(self) -> None:
+        self.assertEqual(["tests/test_markup.py", "tests/test_style.py"],
+                         self.listed_after_changing("templates/page.html", "templates/page.css"))
+
+    def test_other_file_types_and_other_folders_do_not_count(self) -> None:
+        self.assertEqual([], self.listed_after_changing(
+            "templates/notes.txt", "templates/deep/nested.js", "static/loose.js"))
+
+    def test_a_deleted_page_file_still_lists_its_tests(self) -> None:
+        self.git("rm", "-q", "src/pkg/templates/dashboard.js")
+        self.assertEqual(["tests/test_dash_path.py", "tests/test_dash_url.py"], self.listed_after_changing())
 
 
 if __name__ == "__main__":

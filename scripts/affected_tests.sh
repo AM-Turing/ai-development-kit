@@ -4,9 +4,17 @@
 #   1. test files that import a changed Python module, or are named after it;
 #   2. lines from tests/affected_rules.txt whose path pattern matches a changed file
 #      (format: EXTENDED_REGEX -> tests/test_something.py);
-#   3. the standing set every acceptance carries (tests/standing_set.txt, one path per line).
+#   3. the standing set every acceptance carries (tests/standing_set.txt, one path per line);
+#   4. when a changed file is itself a test module (a shared fixture or helper class), the test
+#      modules that import it, and the modules that import those, two steps out and no further;
+#   5. when a changed file is a page file (.js, .css or .html directly in SRC_DIR/*/templates/), the
+#      test modules whose text names it, such as "dashboard.js". Page tests read these files as text
+#      or through a browser, so no import leads to them.
+#      "Imports" includes comma lists (import a, b), lists continued after a backslash, imports inside a
+#      function, and the dotted name in a string such as patch("pkg.leaf.run") or __import__("pkg.leaf").
+#      A test that only asserts words a changed module builds, with no import or name, is not found.
 #   The multi-line import forms need grep -P; when it is missing, one warning line goes to stderr.
-# Env: SRC_DIR (default src), TESTS_DIR (default tests). Read-only: git diff, grep, ls.
+# Env: SRC_DIR (default src), TESTS_DIR (default tests). Read-only: git diff, grep, ls, sed (as a filter).
 #
 # Why: on a previous project, lists of "also run X" were written by hand and fixed lesson after
 # lesson; each miss became a failed hour-long gate. Every "remember to also run X" rule now
@@ -19,20 +27,51 @@ src=${SRC_DIR:-src} tests=${TESTS_DIR:-tests}
 if ! printf 'x\n' | grep -P 'x' > /dev/null 2>&1; then
   echo "affected_tests.sh: warning: this grep has no -P, so test files that import a changed module in a parenthesized or multi-line list (from pkg import (a, leaf)) are not found; install GNU grep or add those tests by hand" >&2
 fi
+
+pkgs=$(for d in "$src"/*/; do [ -d "$d" ] && basename "$d"; done 2>/dev/null | grep -Ev '^(__pycache__|templates)$' | paste -sd'|' || true)
+
+# importers LEAF: the test files that import a module named LEAF (one path per line, may repeat).
+importers() {
+  local leaf=$1
+  grep -lE "(^|[^A-Za-z0-9_])(import|from) [A-Za-z0-9_.]*\b${leaf}\b" "$tests"/test_*.py 2>/dev/null || true
+  # Names in a list or in parentheses, over one or several lines:
+  #   from pkg import a, leaf     from pkg import (\n a,\n leaf,\n)     from . import a, leaf
+  # Each file is one record (-z). An unparenthesized list ends at the line end.
+  # A list may continue after a backslash at the line end. Imports inside a function are indented, so
+  # the line start allows blanks.
+  grep -lPz "(?m)^[ \t]*from[ \t]+[\w.]+[ \t]+import[ \t]+(\((?:[\w\s,]|#[^\n]*)*?\b${leaf}\b|(?:[\w \t,]|\\\\\n)*?\b${leaf}\b)" "$tests"/test_*.py 2>/dev/null || true
+  # Plain imports with a comma list: import a, pkg.leaf     import pkg.a as x, pkg.leaf
+  grep -lP "^[ \t]*import[ \t]+[\w. \t,]*?\b${leaf}\b" "$tests"/test_*.py 2>/dev/null || true
+  # The dotted name in a string: patch("pkg.leaf.run"), __import__("pkg.leaf"), import_module("pkg.sub.leaf").
+  # The package names are the folders directly under SRC_DIR, so nothing here names one project.
+  if [ -n "$pkgs" ]; then
+    grep -lE "[\"'](${pkgs})\.([A-Za-z0-9_]+\.)*${leaf}([^A-Za-z0-9_]|$)" "$tests"/test_*.py 2>/dev/null || true
+  fi
+}
+
 changed=$(git diff --name-only "$base" "$tip")
 {
   # (grep finds nothing when no Python file changed; "|| true" keeps set -e with pipefail from ending the run)
   { printf '%s\n' "$changed" | grep -E "^$src/.*\.py$" || true; } | while read -r f; do
     leaf=$(basename "$f" .py)
     [ "$leaf" = "__init__" ] && continue
-    grep -lE "(^|[^A-Za-z0-9_])(import|from) [A-Za-z0-9_.]*\b${leaf}\b" "$tests"/test_*.py 2>/dev/null || true
-    # Names in a list or in parentheses, over one or several lines:
-    #   from pkg import a, leaf     from pkg import (\n a,\n leaf,\n)     from . import a, leaf
-    # Each file is one record (-z). An unparenthesized list ends at the line end.
-    grep -lPz "(?m)^[ \t]*from[ \t]+[\w.]+[ \t]+import[ \t]+(\((?:[\w\s,]|#[^\n]*)*?\b${leaf}\b|[\w \t,]*?\b${leaf}\b)" "$tests"/test_*.py 2>/dev/null || true
+    importers "$leaf"
     ls "$tests"/test_*"${leaf}"*.py 2>/dev/null || true
   done
   printf '%s\n' "$changed" | grep -E "^$tests/test_.*\.py$" || true
+  # Users of a changed test module, then users of those (depth 2).
+  { printf '%s\n' "$changed" | grep -E "^$tests/test_.*\.py$" || true; } | while read -r f; do
+    importers "$(basename "$f" .py)"
+  done | sort -u | while read -r f; do
+    echo "$f"
+    importers "$(basename "$f" .py)"
+  done
+  # Test modules that name a changed page file. The name must stand alone: layout.js is not found in
+  # work-layout.js. The sed puts a backslash before each character that is special in a pattern.
+  { printf '%s\n' "$changed" | grep -E "^$src/[^/]+/templates/[^/]+\.(js|css|html)$" || true; } | while read -r f; do
+    page=$(basename "$f" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+    grep -lE "(^|[^A-Za-z0-9_.-])${page}([^A-Za-z0-9_-]|$)" "$tests"/test_*.py 2>/dev/null || true
+  done
   if [ -f "$tests/affected_rules.txt" ]; then
     grep -Ev '^(#|$)' "$tests/affected_rules.txt" | while IFS= read -r rule; do
       pat=${rule%% -> *} target=${rule##* -> }

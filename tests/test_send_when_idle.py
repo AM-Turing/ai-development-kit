@@ -241,6 +241,49 @@ class Senders(unittest.TestCase):
         self.assertIn("paste fresh", self.events("%2"))
         self.assertNotIn("pane gone", self.logged())
 
+    def lane_x(self) -> Path:
+        """A lane table that names lane x as pane one, and that lane's status.log."""
+        conf = self.root / "lanes.conf"
+        conf.write_text("x  s:ONE  claude  model  medium  lanes/x/BRIEF.md  ../x\n")
+        self.env["LANES_CONF"] = str(conf)
+        status = self.lanes / "x" / "status.log"
+        status.parent.mkdir(parents=True)
+        status.write_text("2026-12-28T10:00 START lane=x slice=OLD\n2026-12-28T10:05 CLOSE lane=x slice=OLD state=DONE tip=abc\n")
+        return status
+
+    def queued_behind_a_busy_pane(self, words: str, status: Path, *extra: str, close: bool) -> subprocess.Popen:
+        holder = self.send("s:ONE", "holder")
+        self.until(lambda: "Enter" in self.events("%1"), "the holder's Enter")
+        run = self.start("send_when_idle.sh", "s:ONE", words, "1", *extra)
+        time.sleep(0.5)  # the run has noted the close lines that were there when it was queued
+        if close:
+            with status.open("a") as f:
+                f.write("2026-12-28T23:59 CLOSE lane=x slice=NEW state=DONE tip=def\n")
+        self.ends(holder)
+        return run
+
+    def test_a_note_queued_before_the_lane_closed_is_not_typed(self) -> None:
+        status = self.lane_x()
+        self.ends(self.queued_behind_a_busy_pane("handoff", status, close=True))
+        self.assertNotIn("paste handoff", self.events("%1"))
+        self.assertRegex(self.logged(), r"s:ONE skipped handoff\.txt because lane x closed")
+
+    def test_a_close_from_before_the_note_was_queued_does_not_stop_it(self) -> None:
+        status = self.lane_x()
+        self.ends(self.queued_behind_a_busy_pane("handoff", status, close=False))
+        self.assertIn("paste handoff", self.events("%1"))
+        self.assertNotIn("skipped", self.logged())
+
+    def test_a_restart_after_the_close_still_goes_ahead(self) -> None:
+        status = self.lane_x()
+        self.ends(self.queued_behind_a_busy_pane("fresh", status, "clear", close=True))
+        self.assertIn("paste fresh", self.events("%1"))
+
+    def test_a_pane_that_is_no_lane_is_typed_into_as_before(self) -> None:
+        self.env["LANES_CONF"] = str(self.root / "no-such-table")
+        self.ends(self.send("s:ONE", "note"))
+        self.assertIn("paste note", self.events("%1"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
