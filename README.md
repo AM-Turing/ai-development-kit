@@ -22,8 +22,8 @@ So this kit ships each lesson as something that runs, plus a short explanation o
 | `templates/product-repo/` | `AGENTS.md`, `CLAUDE.md`, `STATE.md`, flow page, test lists | you edit these |
 | `templates/planning-repo/` | Coordinator rules, lane table, lane brief, restart prompts, project list | you edit these |
 | `templates/packets/` | Task, result, finding, review brief, worker limits, early stop | you edit these |
-| `scripts/` | 34 tools, installed as `tools/` (standard-library Python and bash); `scripts/README.md` lists them | the kit; refresh with `--update-tools` |
-| `skills/` | 7 shared skills, installed as `.agents/skills/` | the kit |
+| `scripts/` | Tools installed as `tools/` (standard-library Python and bash); `scripts/README.md` lists them | the kit; refresh with `--update-tools` |
+| `skills/` | Shared skills installed as `.agents/skills/` | the kit |
 | `adapters/` | Settings for Claude Code, Codex, Gemini and local models | you |
 | `ci/` | The weekly GitLab pipeline for business products | you |
 | `tests/` | Tests for the kit itself | the kit |
@@ -41,14 +41,47 @@ Each guide has a Solo track (one agent session, small efforts) and a Multi-lane 
 
 ```bash
 # a product you ship on a private GitLab with CI pipelines enabled
-"$KIT"/install_kit.sh product ~/projects/my-product --tools claude,codex --ci gitlab
+bash "$KIT"/install_kit.sh product ~/projects/my-product --tools claude,codex --ci gitlab
 # a personal product on GitHub: no CI file
-"$KIT"/install_kit.sh product ~/projects/my-tool --tools claude,codex
+bash "$KIT"/install_kit.sh product ~/projects/my-tool --tools claude,codex
 # the planning repository that coordinates lanes across products
-"$KIT"/install_kit.sh planning ~/projects/planning --tools claude,codex
+bash "$KIT"/install_kit.sh planning ~/projects/planning --tools claude,codex
 ```
 
-The installer never overwrites a file that already exists, so you can run it again safely.
+An ordinary rerun keeps existing file contents. `--update-tools` replaces matching
+files in `tools/` and `.agents/skills/`, including local edits. Preview with
+`--dry-run` and compare customizations first. See setup guide D1.
+
+## Research
+
+Use `research` for cited factual questions. It works inline with local material.
+Ask explicitly for `market-research` to compare segments, alternatives or market
+size. For example, “Use market-research offline with these interview notes.
+Which buyer group should we interview next, and what would reverse that choice?”
+Both use `skills/research/EVIDENCE.md` (under `.agents/` after installation).
+Keep private inputs local. Check what Git tracks before saving sensitive notes.
+
+## Specifications and tickets
+
+Both install modes copy the three project defaults in `docs/agents/` and link them
+from newly installed `AGENTS.md` files. Existing projects can review the change with
+`bash install_kit.sh product TARGET --link-agent-docs --dry-run`, then omit
+`--dry-run` to append the guidance once. Use `planning` for a planning repository.
+If your own instructions already cover the tracker, omit the flag.
+
+Invoke `to-spec` and `to-tickets` explicitly. The default tracker writes
+`.scratch/<feature-slug>/spec.md` and numbered files under its `issues/`
+directory. Edit the target's tracker and labels to change that behavior.
+Even `--update-tools` preserves those edits. CI selection is independent.
+
+## Skill inventory and evaluation
+
+From the kit run `python3 scripts/skill_inventory.py skills`. From an installed
+project run `python3 tools/skill_inventory.py .agents/skills`. Choose one tree.
+The read-only inventory reports what is on disk, including untracked skills.
+Use `writing-skills` to review overlapping triggers or compare behavior across
+versions. Its [evaluation guide](skills/writing-skills/EVALUATION.md) explains
+the checks and their limits. Both workflows work offline.
 
 ## Check the kit itself
 

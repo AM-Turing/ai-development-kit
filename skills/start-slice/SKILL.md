@@ -23,17 +23,20 @@ State your model and effort in your first line. If they differ from the brief, s
 Estimate what reading the slice in will cost ("reading N files, about X k tokens"). If the estimate passes 100k, or the slice needs more than about 8 production files, more than one new gate, or an open design answer, stop and propose a split instead of starting.
 
 ## 4. Freeze the contract
-If no contract exists, write one from `docs/templates/task.md` and commit it before any code. Owned paths are a fence: list anything outside it in the close instead of touching it.
+For a new contract, fill the Reuse field in `docs/templates/task.md` before freezing. Search only permitted inputs. If access is insufficient, record the gap. External lookup is optional and requires permission and public terms. A search never authorizes installation or a new dependency. Commit the contract before code when authorized.
+
+For an existing contract, follow its reuse decision. Report conflicts to the contract owner before changing direction. Keep work inside owned paths and list unrelated findings in the close.
 
 ## 5. Build test first
-Write the new test. Run it and see it fail for the right reason. Make the change. Run it and see it pass. Commit in small steps, one logical change each, files staged by name.
+Follow `test-driven-development` for each behavior and `run-tests` for test execution. Preserve existing work. Commit in small steps, one logical change each, files staged by name.
 
 ## 6. Verify
-Run the tests with the run-tests skill (the modules `tools/affected_tests.sh . BASE HEAD` lists, plus any the brief names).
-Read the failed count before anything else. Never filter it out. A failure is noise only if it passes 3 of 3 alone. Do not run the full gate unless the brief names it.
+Use `verification-before-completion` on the final tip before claiming success. Use `judge-failures` for failed or skipped modules and `systematic-debugging` for unexpected failures within scope. Recheck after repairs. Report missing proof in the result packet.
+
+When independent review is required, use `requesting-code-review` to prepare the brief and `receiving-code-review` when findings arrive. Respect the assigned reviewer and repair limits. Reverify any changed tip before closing.
 
 ## 7. Stop rules
-Stop at about 80 tool calls or about 140k context, at a point where tests pass, and write `docs/templates/early-stop.md` at the top of the brief. Two repair rounds at most; a third goes to the owner as a decision.
+Stop at about 80 tool calls or about 140k context, at a point where tests pass, and write `docs/templates/early-stop.md` at the top of the brief. A second repair round requires new evidence and a chosen fallback. Before a third, stop the repair and send the owner a decision.
 
 ## 8. Decisions
 Do not ask and wait. Record each question with `tools/decisions.py add` (recommendation, options, what it assumes, default) and keep working on everything that does not depend on it.

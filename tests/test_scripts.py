@@ -307,6 +307,70 @@ class Scripts(unittest.TestCase):
         m = sh(sys.executable, S / "aar_metrics.py", "--repo", self.repo, "--lane-root", self.lanes, check=True)
         self.assertIn("| Commits on main | 2 |", m.stdout)
 
+    def test_installer_research(self):
+        for kind in ("product", "planning"):
+            with self.subTest(kind=kind):
+                target = self.t / kind
+                target.mkdir()
+                cmd = ("bash", KIT / "install_kit.sh", kind, target)
+                sh(*cmd, "--tools", "local", check=True)
+                root = target / ".agents/skills"
+                evidence = root / "research/EVIDENCE.md"
+                tracker = target / "docs/agents/issue-tracker.md"
+                self.assertTrue(evidence.is_file())
+                self.assertIn("## Wayfinding operations", tracker.read_text())
+                for skill, ref in (("research", "EVIDENCE.md"),
+                                   ("market-research", "../research/EVIDENCE.md")):
+                    entry = root / skill / "SKILL.md"
+                    body = entry.read_text()
+                    header = body.split("---", 2)[1].splitlines()
+                    self.assertIn("name: " + skill, header)
+                    self.assertEqual("disable-model-invocation: true" in header,
+                                     skill == "market-research")
+                    self.assertIn("](" + ref + ")", body)
+                    self.assertTrue((entry.parent / ref).samefile(evidence))
+                wayfinder = (root / "wayfinder/SKILL.md").read_text()
+                self.assertIn("docs/agents/issue-tracker.md", wayfinder)
+                self.assertNotIn("setup-matt-pocock-skills", wayfinder)
+                self.assertNotIn("Push the branch", wayfinder)
+                evidence.unlink()
+                tracker.write_text("custom tracker")
+                sh(*cmd, "--tools", "local", "--update-tools", check=True)
+                self.assertEqual(evidence.read_bytes(),
+                                 (KIT / "skills/research/EVIDENCE.md").read_bytes())
+                self.assertEqual(tracker.read_text(), "custom tracker")
+
+    def test_installer_tracker_defaults(self):
+        for kind in ("product", "planning"):
+            target = self.t / kind
+            target.mkdir()
+            cmd = ("bash", KIT / "install_kit.sh", kind, target)
+            sh(*cmd, "--dry-run", check=True)
+            self.assertEqual(list(target.iterdir()), [])
+            sh(*cmd, check=True)
+            rules = target / "AGENTS.md"
+            original = rules.read_text()
+            for name in ("issue-tracker.md", "triage-labels.md", "domain.md"):
+                rel = "docs/agents/" + name
+                self.assertIn(rel, original)
+                self.assertEqual((target / rel).read_bytes(), (KIT / rel).read_bytes())
+            for skill in ("to-spec", "to-tickets"):
+                self.assertTrue((target / ".agents/skills" / skill / "SKILL.md").is_file())
+            tracker = target / "docs/agents/issue-tracker.md"
+            tracker.write_text("custom tracker")
+            sh(*cmd, "--update-tools", check=True)
+            self.assertEqual(tracker.read_text(), "custom tracker")
+            self.assertEqual(rules.read_text(), original)
+            rules.write_text("existing rules")
+            sh(*cmd, check=True)
+            self.assertEqual(rules.read_text(), "existing rules")
+            sh(*cmd, "--link-agent-docs", "--dry-run", check=True)
+            self.assertEqual(rules.read_text(), "existing rules")
+            for _ in range(2):
+                sh(*cmd, "--link-agent-docs", check=True)
+            self.assertTrue(rules.read_text().startswith("existing rules"))
+            self.assertEqual(rules.read_text().count("<!-- kit:agent-docs -->"), 1)
+
     def test_installer_warns_when_kept_gitignore_misses_results(self):
         target = self.t / "existing"
         target.mkdir()

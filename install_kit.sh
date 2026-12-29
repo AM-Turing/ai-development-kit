@@ -1,6 +1,6 @@
 #!/bin/bash
 # install_kit.sh product|planning TARGET_DIR [--tools claude,codex,gemini,local] [--ci gitlab|none]
-#                [--update-tools] [--dry-run]
+#                [--update-tools] [--dry-run] [--link-agent-docs]
 #
 # Copies the kit into a repository:
 #   product   a product repository (the code you ship)
@@ -14,12 +14,13 @@ KIT=$(cd "$(dirname "$0")" && pwd)
 usage(){ sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 [ $# -ge 2 ] || usage
 kind=$1 target=$2; shift 2
-tools="claude,codex" ci=none update=0 dry=0
+tools="claude,codex" ci=none update=0 dry=0 link_docs=0
 while [ $# -gt 0 ]; do
   case $1 in
     --tools) tools=$2; shift 2 ;;
     --ci) ci=$2; shift 2 ;;
     --update-tools) update=1; shift ;;
+    --link-agent-docs) link_docs=1; shift ;;
     --dry-run) dry=1; shift ;;
     *) usage ;;
   esac
@@ -28,6 +29,16 @@ case $kind in product|planning) ;; *) usage ;; esac
 case $ci in gitlab|none) ;; *) echo "--ci must be gitlab or none" >&2; exit 2 ;; esac
 [ -d "$target" ] || { echo "target folder does not exist: $target" >&2; exit 2; }
 git -C "$target" rev-parse --git-dir >/dev/null 2>&1 || echo "note: $target is not a git repository yet (run git init)"
+
+agent_docs=(issue-tracker.md triage-labels.md domain.md)
+for doc in "${agent_docs[@]}"; do
+  [ -s "$KIT/docs/agents/$doc" ] || { echo "Missing kit file: docs/agents/$doc" >&2; exit 1; }
+done
+rules="$target/AGENTS.md"
+if [ -L "$rules" ] && { [ "$link_docs" = 1 ] || [ ! -e "$rules" ]; }; then
+  echo "Refusing to write through an AGENTS.md symlink" >&2; exit 1
+fi
+if [ ! -e "$rules" ]; then link_docs=1; fi
 
 copied=0 kept=0
 put(){ # put SRC DEST [force]
@@ -66,6 +77,23 @@ if [ "$kind" = product ]; then
 else
   src="$KIT/templates/planning-repo"
   put_tree "$src" "$target"
+fi
+# Shared project defaults. A project can change trackers without losing edits on refresh.
+for doc in "${agent_docs[@]}"; do
+  put "$KIT/docs/agents/$doc" "$target/docs/agents/$doc"
+done
+if ! grep -Fq '<!-- kit:agent-docs -->' "$rules" 2>/dev/null; then
+  if [ "$link_docs" = 0 ]; then
+    echo "note     review existing AGENTS.md and use --link-agent-docs to append tracker guidance"
+  elif [ "$dry" = 1 ]; then
+    echo "would append agent guidance to AGENTS.md"
+  else
+    printf '%s\n' '' '<!-- kit:agent-docs -->' '## Engineering skills' \
+      'Before using to-spec or to-tickets, read docs/agents/issue-tracker.md and docs/agents/triage-labels.md.' \
+      'They supply the configured tracker and label mapping. Use the mapped ready-for-agent status by default.' \
+      'For domain terminology and architecture decisions, follow docs/agents/domain.md.' >> "$rules"
+    echo "linked   AGENTS.md to docs/agents/"
+  fi
 fi
 put_tree "$KIT/templates/packets" "$target/docs/templates"
 if [ ! -e "$target/decisions/register.jsonl" ] && [ $dry = 0 ]; then

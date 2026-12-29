@@ -71,14 +71,14 @@ If it could ever be public, treat it as public from the first commit: nothing pe
 ```bash
 mkdir -p ~/projects/NAME && cd ~/projects/NAME && git init -q -b main
 # Business products on GitLab (weekly CI):
-"$KIT"/install_kit.sh product . --tools claude,codex --ci gitlab
+bash "$KIT"/install_kit.sh product . --tools claude,codex --ci gitlab
 # personal product on GitHub (no CI):
-"$KIT"/install_kit.sh product . --tools claude,codex
+bash "$KIT"/install_kit.sh product . --tools claude,codex
 ```
 
 Add `gemini` to `--tools` if you will use Gemini here.
 
-Why: the installer copies the tools, skills, templates and tool settings in one go, and never overwrites a file you already have.
+Why: the installer copies the tools, skills, templates and tool settings in one go, and keeps existing file contents by default. See D1 before refreshing tools.
 
 ### B3. Fill in AGENTS.md
 
@@ -186,7 +186,7 @@ Do Part B for each product first. Then:
 
 ```bash
 mkdir -p ~/projects/planning && cd ~/projects/planning && git init -q -b main
-"$KIT"/install_kit.sh planning . --tools claude,codex
+bash "$KIT"/install_kit.sh planning . --tools claude,codex
 ```
 
 Fill in `PROJECTS.md`: each product, where it lives, which other products a change to it can break, and its CI rule. Fill in `lanes/lanes.conf`: one line per lane with its tmux pane, tool, model and brief file. Then make one restart prompt per lane:
@@ -279,16 +279,18 @@ An existing project already has habits the kit should fit around: its own test c
 
 ```bash
 cd ~/projects/NAME
-"$KIT"/install_kit.sh product . --tools claude,codex --ci none
+bash "$KIT"/install_kit.sh product . --tools claude,codex --ci none
 ```
 
 The installer lists every file it kept because one already existed. Merge those by hand: usually `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `.claude/settings.json` and any CI file. In `.gitignore`, the line that matters most is `/results/`: the gate writes several megabytes of logs there, and `git add -A` would commit them. Add `.claude/settings.local.json` too. Leave `--ci` at `none` if the project already has CI.
 
-Why: your existing files hold decisions the kit cannot know about. The installer never overwrites them, so the merge is yours to make.
+Why: your existing files hold decisions the kit cannot know about. An ordinary rerun keeps their contents.
+
+For upgrades, preview with `bash "$KIT"/install_kit.sh product . --update-tools --dry-run` (use `planning` for a planning repo). The preview lists paths only. Compare your copies first. Removing `--dry-run` replaces matching scripts and skills, including custom edits. If customized, install into an empty staging directory and merge selected differences by hand. Keep the research and market-research directories together, including research/EVIDENCE.md. Existing tracker documents and packet templates require manual merges. Review the tracker’s “Wayfinding operations” before using wayfinder. Use `--link-agent-docs` only to append missing guidance to an existing AGENTS.md.
 
 ### D2. Point the gate at your real test and lint commands
 
-Open `tests/gate.conf` and tell the gate how this project runs. (The installer adds it. A project set up with an older kit gets it, plus the newest tools, from `$KIT/install_kit.sh product . --update-tools`.)
+Open `tests/gate.conf` and tell the gate how this project runs. An ordinary product install adds the file if missing.
 
 - `GATE_RUNNER=unittest` if the tests use `unittest` (look for `python3 -m unittest` in the README or test docs);
 - `GATE_PYTHONPATH=src` if the code lives under `src/` and is not installed in the environment;

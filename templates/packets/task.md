@@ -5,11 +5,12 @@
 Objective: one behavior change, one sentence.
 Release: holds VERSION / next release.
 Owned paths: the only files this slice may change.
-Reuse (file:line): existing code to build on, and the searches behind every "does not exist yet".
+Reuse (file:line): check permitted local code, tests, manifests and cached dependencies. Record reuse, extend or build and why. For gaps, list searches and limits.
 Interfaces and contracts: names, signatures, data shapes other code relies on.
 Invariants: what must not change (point to AGENTS.md nonnegotiables by name).
 Out of scope: what to list in the close instead of building.
 Acceptance criteria: observable results, each one checkable.
+Steps in dependency order: for each, name the owned file, behavior, check and expected result.
 Required verification: the new failing-first test, plus `tools/affected_tests.sh` output.
 Exact failing evidence (for repairs): the reproduction and the failing output.
 Other products affected: NAMES or none.
