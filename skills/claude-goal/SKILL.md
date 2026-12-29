@@ -7,17 +7,15 @@ description: Convert a rambling description of a desired outcome into a polished
 
 Turn the user's ramble into one exceptional /goal prompt they can paste into a fresh Claude session. You are not building the thing. You are designing the prompt that builds the thing.
 
+## Public writing prompts
+
+For a public article, campaign draft, bio or voice profile, use [Shared rules](../brand-voice/VOICE.md) and return immediately after this branch. Write a single copy-ready goal prompt for a draft only. Name the audience, format, permitted sources, approved style guidance, review checks and authorized output location. Preserve offline limits, budgets, ownership and review authority. If evidence is missing, require the writer to identify the gap. Include only material cleared for the receiving session. Do not grant discovery, publication, delegation or account permissions. Skip the general autonomy examples below.
+
 ## The philosophy
 
 The core idea: **get out of the model's way.** Claude is smart enough to do almost anything if the prompt (1) articulates the desire clearly, (2) hands it tools, and (3) gives it a way to verify its own work. A great /goal prompt does not micromanage the how. It nails the what, grants explicit creative freedom on execution, and demands self-verification before done.
 
 The reference example that defines the genre: "I want to build 25 websites with Claude to demonstrate its extreme capabilities... you have total creative freedom... host on Netlify and serve me the link... do at least three iteration passes before you ok each site... 25 websites hosted on Netlify with /guide routes and three iteration passes is your /goal. Work completely autonomously and do not ask me for anything until you are all done."
-
-## Optional: the brand profile
-
-If the user keeps a brand profile on file — a `brand.md` next to this skill, or a personal profile in their global config (`~/.claude/CLAUDE.md` or `~/.claude/brand-profile.md`) — read it once at the start of a run. It's where their standing defaults live: proof points and audience numbers, house design system and asset paths, default destinations for output, voice rules, and which MCPs/tools they reach for. Pull in ONLY the entries the task actually touches.
-
-If no profile exists, that's fine — treat every brand fact as a gap you fill by asking (see step 2) or by letting the discovery mandate cover it. The skill works cold; a profile just removes the questions.
 
 ## Process
 

@@ -61,6 +61,29 @@ Which buyer group should we interview next, and what would reverse that choice?�
 Both use `skills/research/EVIDENCE.md` (under `.agents/` after installation).
 Keep private inputs local. Check what Git tracks before saving sensitive notes.
 
+## Public writing
+
+Ask for the first three skills by name. Where a client lacks skill discovery,
+read the corresponding `.agents/skills/<name>/SKILL.md` in the installed project.
+
+| Task | Workflow |
+| --- | --- |
+| Describe the speaker’s style from approved examples | `brand-voice` |
+| Write or edit one article, tutorial or standalone newsletter | `article-writing` |
+| Adapt an approved asset for a feed, email, video or calendar | `content-engine` |
+| Write a profile bio or headline | `bio-writer` |
+
+Example request — “Use content-engine offline. Turn this approved release
+note into a LinkedIn draft for operators and an email teaser for managers.
+Keep the pilot limits in both. Return drafts only.”
+
+The [shared guidance](skills/brand-voice/VOICE.md) works without an account
+or a saved profile. The [blank profile](templates/packets/brand-voice.md)
+installs as `docs/templates/brand-voice.md`. Keep an approved project copy
+outside the managed skills tree, for example at `docs/brand/voice.md`.
+Name it in the brief when needed. Check audience and repository access before
+saving. No workflow grants permission to send, schedule or publish.
+
 ## Specifications and tickets
 
 Both install modes copy the three project defaults in `docs/agents/` and link them

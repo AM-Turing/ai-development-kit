@@ -60,3 +60,4 @@ One line per change: date, the project that taught it, what changed in the kit, 
 - 2026-12-28, kit: deploy tracker, label and domain defaults to both repository types and support opt-in guidance for existing projects.
 - 2026-12-28, kit: add explicit market-research and shared evidence guidance, support inline offline research, follow the configured wayfinder tracker and document refresh behavior. Test both install modes.
 - 2026-12-28, kit: add optional local skill inventory and behavior comparisons to writing-skills. Record local reuse evidence before contract freeze. Remove fixed inventory counts from README.
+- 2026-12-28, kit: add explicit voice profiling, article drafting and channel adaptation with a project-owned template. Share evidence and voice guidance with bio-writer and public writing goals. Remove implicit home-directory profile reads and bio writes.
