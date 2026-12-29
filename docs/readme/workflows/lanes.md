@@ -1,0 +1,69 @@
+[← Skill Workflow](../../../README.md#skill-workflow)
+
+# Coordinated development
+
+Use a coordinator when separate workers own different parts of a change. Each worker follows the [single-slice process](solo.md) in its assigned worktree.
+
+<p align="center"><a href="lanes.svg"><img src="lanes.svg" width="480" alt="Assign worktrees to lanes. Does the close hold up? Missing evidence → Hold the slice. Validated tip → Check authority. Only with merge authority → merge-batch."/></a></p>
+
+A join stays off main. Hold any unmet check or approval, including required editorial review. The kit references `humanizer` but does not bundle it. Visible changes need owner approval. Merge authority and push authority are separate.
+
+## Choose a skill
+
+Pick the entry that matches your task. **Explicit** means you need to ask for the skill by name.
+
+### The coordinator is preparing isolated work
+
+[`manage-worktrees`](../../../skills/manage-worktrees/SKILL.md)
+
+> Use manage-worktrees. Check branch ownership and provision the authorized worktrees.
+
+### A lane needs one bounded assignment
+
+[`slice-brief`](../../../skills/slice-brief/SKILL.md)
+
+> Use slice-brief. Write a brief for the export UI with the owned paths and required checks.
+
+### An owner decision blocks a step
+
+[`decisions`](../../../skills/decisions/SKILL.md)
+
+> Use decisions. Record the open retention question and keep unrelated work moving.
+
+### The owner will see a change
+
+[`owner-pages`](../../../skills/owner-pages/SKILL.md)
+
+> Use owner-pages. Prepare the change page showing exactly what changed in the date picker.
+
+### You are the assigned independent reviewer
+
+[`outside-review`](../../../skills/outside-review/SKILL.md)
+
+> Use outside-review. Review this diff against the contract, read-only. Check for lost coverage.
+
+### A join brief lists specific branch heads
+
+[`join-branches`](../../../skills/join-branches/SKILL.md)
+
+> Use join-branches. Check the join order and preserve both branches on the assigned join branch.
+
+### A lane reports its result
+
+[`validate-close`](../../../skills/validate-close/SKILL.md)
+
+> Use validate-close. As coordinator, check the reported tip, evidence and outstanding blockers.
+
+### The coordinator has explicit merge authority
+
+[`merge-batch`](../../../skills/merge-batch/SKILL.md)
+
+> Use merge-batch. Check the validated tips and run the full batch gate before advancing main.
+
+### The coordinator needs a context reset
+
+[`coord-restart`](../../../skills/coord-restart/SKILL.md)
+
+> Use coord-restart. Check state and restart prompts before clearing context.
+
+[Back to all six workflows](../../../README.md#skill-workflow)

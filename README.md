@@ -7,8 +7,8 @@ Every lesson ships as a script, a hook or a test.
 
 <i>Write it down once · Enforce it every time</i>
 
-<a href="#what-it-does">Overview</a> · <a href="#get-started">Get started</a> · <a href="#what-is-in-the-box">Contents</a><br>
-<a href="#skills">Skills</a> · <a href="#learn-more">Learn more</a> · <a href="#about">About</a>
+<a href="#what-it-does">Overview</a> · <a href="#skill-workflow">Skill Workflow</a> · <a href="#get-started">Get started</a><br>
+<a href="#what-is-in-the-box">Contents</a> · <a href="#skills">Skills</a> · <a href="#learn-more">Learn more</a> · <a href="#about">About</a>
 
 </div>
 
@@ -39,6 +39,27 @@ So the kit ships each lesson as something that runs, plus a short explanation of
 - settings for Claude Code, Codex, Gemini CLI and local models.
 
 The tools use only Python's standard library, bash, git, tmux and systemd, and the research and writing skills work offline.
+
+---
+
+## Skill Workflow
+
+Open a chart to choose a skill and copy a sample prompt.
+
+<table>
+<tr>
+<td align="center" width="50%"><a href="docs/readme/workflows/plan.md"><img src="docs/readme/workflows/plan-card.svg" width="440" alt="Idea to implementation. Explore → Define → Split."/><br><b>Planning</b></a></td>
+<td align="center" width="50%"><a href="docs/readme/workflows/solo.md"><img src="docs/readme/workflows/solo-card.svg" width="440" alt="Solo development. Scope → Build → Verify."/><br><b>Solo work</b></a></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="docs/readme/workflows/lanes.md"><img src="docs/readme/workflows/lanes-card.svg" width="440" alt="Coordinated development. Assign → Review → Merge."/><br><b>Coordination</b></a></td>
+<td align="center" width="50%"><a href="docs/readme/workflows/debug.md"><img src="docs/readme/workflows/debug-card.svg" width="440" alt="Debugging and recovery. Triage → Trace → Retest."/><br><b>Debugging</b></a></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="docs/readme/workflows/research.md"><img src="docs/readme/workflows/research-card.svg" width="440" alt="Research and discovery. Ask → Check → Share."/><br><b>Research</b></a></td>
+<td align="center" width="50%"><a href="docs/readme/workflows/writing.md"><img src="docs/readme/workflows/writing-card.svg" width="440" alt="Marketing and branding. Voice → Draft → Review."/><br><b>Marketing</b></a></td>
+</tr>
+</table>
 
 ---
 
