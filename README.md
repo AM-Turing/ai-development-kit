@@ -1,18 +1,16 @@
 <div align="center">
 
-<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/wordmark-dark.png"><img alt="ai-development-kit" src="docs/readme/wordmark-light.png" width="448"></picture></h1>
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/mark-dark.svg"><img alt="" src="docs/readme/mark-light.svg" width="64"></picture><br>ai-development-kit</h1>
 
 <b>A starter kit for building software with AI coding agents.</b><br>
-<b>Every lesson ships as a script, a hook or a test.</b><br><br>
+Every lesson ships as a script, a hook or a test.
 
-<i>Write it down once · Enforce it every time</i><br><br>
+<i>Write it down once · Enforce it every time</i>
 
-<a href="#what-it-does">What it does</a> · <a href="#get-started">Get started</a> · <a href="#what-is-in-the-box">What is in the box</a> · <a href="#skills">Skills</a> · <a href="#learn-more">Learn more</a> · <a href="#about">About</a><br><br>
-
-<code>bash "$KIT"/install_kit.sh product ~/projects/my-product --tools claude,codex</code><br>
+<a href="#what-it-does">Overview</a> · <a href="#get-started">Get started</a> · <a href="#what-is-in-the-box">Contents</a><br>
+<a href="#skills">Skills</a> · <a href="#learn-more">Learn more</a> · <a href="#about">About</a>
 
 </div>
-<br>
 
 ai-development-kit turns the lessons from two of my own write-ups, *Optimized Development with AI* and the *ForgeCommand 1.0 After Action Report*, into files, scripts and checks you can drop into any new project. It works with any product and any vendor. Claude Code and Codex CLI are fully wired. Gemini CLI and local models have lighter add-ons that have not been used for any significant project yet.
 
@@ -49,15 +47,24 @@ The tools use only Python's standard library, bash, git, tmux and systemd, and t
 You need git, Python 3 and bash. Put the kit in a git repository of its own and set `KIT` to its folder, so every lesson you add later is a commit you can trace. The [setup guide](guides/01-setup.md) covers this in step A4.
 
 1. Read [`guides/00-principles.md`](guides/00-principles.md) once. It is short, and everything else depends on it.
-2. Install the kit into a project. `install_kit.sh` is not executable, so run it with `bash`:
+2. Install the kit into a project. `install_kit.sh` is not executable, so run it with `bash`. These examples use the default Claude and Codex adapters.
 
    ```bash
-   # a product you ship on a private GitLab with CI pipelines enabled
-   bash "$KIT"/install_kit.sh product ~/projects/my-product --tools claude,codex --ci gitlab
-   # a personal product on GitHub: no CI file
-   bash "$KIT"/install_kit.sh product ~/projects/my-tool --tools claude,codex
-   # the planning repository that coordinates lanes across products
-   bash "$KIT"/install_kit.sh planning ~/projects/planning --tools claude,codex
+   # GitLab product with CI
+   bash "$KIT"/install_kit.sh \
+     product \
+     ~/projects/my-product \
+     --ci gitlab
+
+   # GitHub product without CI
+   bash "$KIT"/install_kit.sh \
+     product \
+     ~/projects/my-tool
+
+   # Planning repository
+   bash "$KIT"/install_kit.sh \
+     planning \
+     ~/projects/planning
    ```
 
 3. Follow [`guides/01-setup.md`](guides/01-setup.md) to set up your machine and your first project. The installer ends by printing the next steps.
