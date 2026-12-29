@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>ai-dev-kit</h1>
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/wordmark-dark.png"><img alt="ai-development-kit" src="docs/readme/wordmark-light.png" width="448"></picture></h1>
 
 <b>A starter kit for building software with AI coding agents.</b><br>
 <b>Every lesson ships as a script, a hook or a test.</b><br><br>
@@ -14,7 +14,7 @@
 </div>
 <br>
 
-ai-dev-kit turns the lessons from two of my own write-ups, *Optimized Development with AI* and the *ForgeCommand 1.0 After Action Report*, into files, scripts and checks you can drop into any new project. It works with any product and any vendor. Claude Code and Codex CLI are fully wired. Gemini CLI and local models have lighter add-ons that have not been used for any significant project yet.
+ai-development-kit turns the lessons from two of my own write-ups, *Optimized Development with AI* and the *ForgeCommand 1.0 After Action Report*, into files, scripts and checks you can drop into any new project. It works with any product and any vendor. Claude Code and Codex CLI are fully wired. Gemini CLI and local models have lighter add-ons that have not been used for any significant project yet.
 
 This kit was tailored from my own development efforts, mistakes and best practices.
 
@@ -210,4 +210,4 @@ When a project teaches you something new, the wrap-up guide has you change the k
 
 ## About
 
-ai-dev-kit is licensed under the MIT License. See [LICENSE](LICENSE) for the terms.
+ai-development-kit is licensed under the MIT License. See [LICENSE](LICENSE) for the terms.
