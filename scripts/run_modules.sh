@@ -5,7 +5,7 @@
 # Runs unittest modules with the memory caps, so no brief has to repeat them.
 #
 # Run mode. MODULES_FILE has one module per line (test_x or tests.test_x; # starts a comment).
-# Each module runs as `python3 -m unittest tests.MODULE -q` from WORKTREE with PYTHONPATH=SRC_DIR
+# Each module runs as `python3 -m unittest tests.MODULE -v` from WORKTREE with PYTHONPATH=SRC_DIR
 # (default src), AT_A_TIME at once (default 3).
 #   - Most modules: `prlimit --as=4294967296 timeout 1800 python3 ...`.
 #   - Modules named *_browser, and every module in the memory-scope file: inside
@@ -93,10 +93,10 @@ run_one() {
   start=$(date +%s)
   if [[ $mod == *_browser ]] || in_memory_scope "$mod"; then
     (cd "$wt" && PYTHONPATH=$pp systemd-run --user --scope -p MemoryMax=4G --quiet -- \
-      timeout 1800 python3 -m unittest "$mod" -q) > "$out" 2>&1 < /dev/null
+      timeout 1800 python3 -m unittest "$mod" -v) > "$out" 2>&1 < /dev/null
   else
     (cd "$wt" && PYTHONPATH=$pp prlimit --as=4294967296 \
-      timeout 1800 python3 -m unittest "$mod" -q) > "$out" 2>&1 < /dev/null
+      timeout 1800 python3 -m unittest "$mod" -v) > "$out" 2>&1 < /dev/null
   fi
   rc=$?
   echo "exit=$rc $(( $(date +%s) - start ))s $(grep -v '^[[:space:]]*$' "$out" | tail -n 1)"

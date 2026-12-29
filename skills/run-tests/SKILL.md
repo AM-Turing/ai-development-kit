@@ -33,5 +33,8 @@ It prints `tests.test_x alone: P of 3 passed`. A failure is noise only if it pas
 - Machine settings come from the first file it finds: the one `RUN_MODULES_CONF` names, `run_modules.conf` beside the script, then `~/.config/ai-development-kit/run_modules.conf`. If the script refuses because it finds no settings file, tell the coordinator. Do not edit the script and do not set `RUN_MODULES_NO_SETTINGS=1` yourself.
 - The full gate is a different command. Run it only when the brief names it.
 
+## Failed or skipped modules
+Judge them with the `judge-failures` skill: `tools/judge_failures.sh WORKTREE BASE LOG OUT` reruns each failure alone, runs it at BASE, and lists every skip with its reason.
+
 ## In the close
 Give the counts (modules, passed, failed, skipped), the exit code, and the log path. Give a reason for each skip. If a module failed, say whether it passed 3 of 3 alone.

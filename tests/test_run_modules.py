@@ -113,6 +113,12 @@ class RunModules(unittest.TestCase):
         self.assertEqual(self.log.read_text().strip().splitlines()[-1], "1 modules, 1 passed, 0 failed, 0 skipped exit=0")
         self.assertEqual(done.returncode, 0)
 
+    def test_output_names_the_reason_for_each_skip(self) -> None:
+        self.run_script(str(self.wt), str(self.names("test_skip")), str(self.log))
+        out = (Path(str(self.log) + ".out") / "tests.test_skip.txt").read_text()
+        self.assertIn("skipped 'why'", out)
+        self.assertIn("OK (skipped=1)", self.log.read_text())
+
     def test_each_module_gets_its_wrapper(self) -> None:
         names = self.names("test_ok", "test_page_browser", "test_heavy")
         self.run_script(str(self.wt), str(names), str(self.log))
