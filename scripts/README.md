@@ -6,7 +6,7 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | --- | --- | --- |
 | `block_bash_patterns.py` | Hook that blocks shell commands that are always wrong, for Claude Code, Codex and Gemini | Installed once; runs on every shell call |
 | `block_large_reads.py` | Hook that blocks reading a file over 256 KB whole; says to grep, then read a range | Installed once; runs on every read and shell call |
-| `run_hook_tests.py` | Replays 54 sample calls through the hook | After installing or editing the hook |
+| `run_hook_tests.py` | Replays the sample calls through the hook and prints PASS or FAIL for each | After installing or editing the hook |
 | `skill_inventory.py` | Lists local skills, checks entry metadata and Markdown references, flags matching descriptions | Optional audit with `python3 tools/skill_inventory.py .agents/skills` |
 | `ctxbudget.py` | Word budgets and freshness for STATE.md, prompts, rule files, result packets (`packet`) and reviews (`review`); moves old log lines to an archive | Every restart; every close and review; Friday cleanup |
 | `stamp.sh` | Prints the time now in `KIT_TZ`; take every time stamp you write from it | STATE.md Updated, brief headers |

@@ -12,7 +12,10 @@
 #      or through a browser, so no import leads to them.
 #      "Imports" includes comma lists (import a, b), lists continued after a backslash, imports inside a
 #      function, and the dotted name in a string such as patch("pkg.leaf.run") or __import__("pkg.leaf").
-#      A test that only asserts words a changed module builds, with no import or name, is not found.
+#   6. test files that hold, as a literal, a string of five or more words that the range adds or removes
+#      in a changed source file. A test that asserts a sentence a module builds imports nothing from it.
+#      An f-string counts by the text between its {braces}. A shorter string, or a sentence built by
+#      joining separate strings, is not found.
 #   The multi-line import forms need grep -P; when it is missing, one warning line goes to stderr.
 # Env: SRC_DIR (default src), TESTS_DIR (default tests). Read-only: git diff, grep, ls, sed (as a filter).
 #
@@ -71,6 +74,16 @@ changed=$(git diff --name-only "$base" "$tip")
   { printf '%s\n' "$changed" | grep -E "^$src/[^/]+/templates/[^/]+\.(js|css|html)$" || true; } | while read -r f; do
     page=$(basename "$f" | sed 's/[][\.*^$+?(){}|]/\\&/g')
     grep -lE "(^|[^A-Za-z0-9_.-])${page}([^A-Za-z0-9_-]|$)" "$tests"/test_*.py 2>/dev/null || true
+  done
+  # Test files that hold, as a literal, a string of five or more words that the range adds or removes
+  # in a changed source file (a test that asserts a sentence a module builds imports nothing from it).
+  { printf '%s\n' "$changed" | grep -E "^$src/.*\.py$" || true; } | while read -r f; do
+    words=$(mktemp)
+    git diff -U0 "$base" "$tip" -- "$f" | { grep -E '^[-+]' || true; } | { grep -Ev '^(\+\+\+|---) ' || true; } \
+      | { grep -oP "\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'" 2>/dev/null || true; } \
+      | sed -E 's/^.(.*).$/\1/; s/\{[^}]*\}/\n/g' | awk 'NF >= 5' > "$words"
+    if [ -s "$words" ]; then grep -lFf "$words" "$tests"/test_*.py 2>/dev/null || true; fi
+    rm -f "$words"
   done
   if [ -f "$tests/affected_rules.txt" ]; then
     grep -Ev '^(#|$)' "$tests/affected_rules.txt" | while IFS= read -r rule; do

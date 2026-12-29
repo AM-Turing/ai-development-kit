@@ -290,5 +290,79 @@ class AffectedTestsPageFiles(unittest.TestCase):
         self.assertEqual(["tests/test_dash_path.py", "tests/test_dash_url.py"], self.listed_after_changing())
 
 
+class AffectedTestsQuotedWords(unittest.TestCase):
+    """A test that asserts a sentence a changed module builds has no import and no name to find
+    (11-B10JE: tests/test_late_cancel.py quotes a sentence from attempt_binding.py). A string of five
+    or more words that the range adds or removes in a changed source file lists every test file that
+    holds that string as a literal."""
+
+    OLD = "The task was moved to another worker"
+    NEW = "The task moved to a different worker"
+    BASE_SRC = ('A = "{old}"\nB = \'Keep this sentence of five words\'\nC = "Too short here"\n'
+                'D = "Gone for good, five words at least"\n')
+    TESTS = {
+        "test_quotes_added.py": 'assert x == "The task moved to a different worker"\n',
+        "test_quotes_removed.py": "assert x == 'The task was moved to another worker'\n",
+        "test_quotes_dropped_line.py": 'S = "Gone for good, five words at least"\n',
+        "test_quotes_kept.py": 'assert x == "Keep this sentence of five words"\n',
+        "test_quotes_short.py": 'assert x == "Too short here"\n',
+        "test_quotes_part.py": 'assert x == "The task moved to a"\n',
+        "test_quotes_other.py": 'assert x == "Some other sentence of many words"\n',
+    }
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "repo"
+        (self.root / "src" / "pkg").mkdir(parents=True)
+        (self.root / "tests").mkdir()
+        (self.root / "src" / "pkg" / "builder.py").write_text(self.BASE_SRC.format(old=self.OLD))
+        for fname, body in self.TESTS.items():
+            (self.root / "tests" / fname).write_text(body)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "commit.gpgsign", "false")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, env=ENV,
+                              capture_output=True, text=True).stdout
+
+    def listed_after(self, src: str) -> list[str]:
+        (self.root / "src" / "pkg" / "builder.py").write_text(src)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "change")
+        return subprocess.run(["bash", str(SCRIPT), str(self.root), "HEAD~1", "HEAD"], check=True,
+                              capture_output=True, text=True, env={**ENV, "LC_ALL": "C"}).stdout.splitlines()
+
+    def test_a_test_quoting_a_sentence_the_range_adds_or_removes_is_listed(self) -> None:
+        src = self.BASE_SRC.format(old=self.NEW).replace('D = "Gone for good, five words at least"\n', "")
+        self.assertEqual(["tests/test_quotes_added.py", "tests/test_quotes_dropped_line.py",
+                          "tests/test_quotes_removed.py"], self.listed_after(src))
+
+    def test_the_words_between_placeholders_of_an_f_string_count(self) -> None:
+        """11-B10JE: the source says f"... attempt {attempt_id}, but ... Nothing was done." and the test
+        says f"... attempt {first}, ... Nothing was done."; only the words between braces are shared."""
+        (self.root / "tests" / "test_quotes_pieces.py").write_text(
+            'r = f"Job {first} moved. Nothing was done here today."\n')
+        (self.root / "src" / "pkg" / "builder.py").write_text(
+            self.BASE_SRC.format(old=self.OLD) + 'F = f"Task {task_id} moved. Nothing was done here today."\n')
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base2")
+        src = self.BASE_SRC.format(old=self.OLD) + 'F = f"Task {t} moved. Nothing was done here today, ok."\n'
+        self.assertEqual(["tests/test_quotes_pieces.py"], self.listed_after(src))
+
+    def test_a_sentence_the_range_leaves_alone_lists_nothing(self) -> None:
+        self.assertEqual([], self.listed_after(self.BASE_SRC.format(old=self.OLD) + "E = 1\n"))
+
+    def test_a_short_string_lists_nothing(self) -> None:
+        src = self.BASE_SRC.format(old=self.OLD).replace("Too short here", "Still short")
+        self.assertEqual([], self.listed_after(src))
+
+    def test_a_changed_file_that_is_not_python_is_not_searched(self) -> None:
+        (self.root / "src" / "pkg" / "notes.txt").write_text('"The task moved to a different worker"\n')
+        self.assertEqual([], self.listed_after(self.BASE_SRC.format(old=self.OLD)))
+
+
 if __name__ == "__main__":
     unittest.main()

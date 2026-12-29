@@ -194,8 +194,7 @@ python3 -I scripts/run_hook_tests.py scripts/block_bash_patterns.py
 bash scripts/preflight.sh                       # is this machine ready?
 ```
 
-If you run the tests inside tmux, unset `TMUX` and `TMUX_PANE` first: `env -u TMUX -u TMUX_PANE python3 -m unittest discover -s tests`. The last run that way finished with 270 tests, 4 skipped, none failed.
-
+If you run the tests inside tmux, unset `TMUX` and `TMUX_PANE` first: `env -u TMUX -u TMUX_PANE python3 -m unittest discover -s tests`.
 </details>
 
 <details>
