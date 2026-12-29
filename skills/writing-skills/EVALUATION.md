@@ -14,6 +14,10 @@ If Python or the tool is missing, list child directories including untracked one
 
 ## Record a behavioral comparison
 
+When choosing between revisions, use development cases to tune the wording. Reserve unseen prompts for the final comparison. Freeze the candidate and grading rules before revealing those prompts. Score the baseline and frozen candidate on the same final cases in separate fresh contexts. Report development results separately.
+
+For example, if a missed final prompt leads you to change a trigger, keep the original result and treat that prompt as a development case for the revision. Use fresh unseen cases to evaluate the revision. Without them, its final performance is unknown.
+
 Use one row per attempt. Keep baseline and candidate in separate fresh contexts. Identify the revision plus local edits, agent, model, effort, tool access, source limits and fixture once per group. Keep private inputs out of shared logs.
 
 | Case and kind | Prompt or fixture ID | Expected route and observable result | Forbidden effect | Grader | Version and attempt | Actual route and result | Evidence and verdict |

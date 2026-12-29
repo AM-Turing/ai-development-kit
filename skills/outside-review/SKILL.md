@@ -14,6 +14,7 @@ You are the outside reviewer: a different vendor or model family from the builde
    - each invariant and nonnegotiable the diff touches;
    - bad input, a crash between two steps, concurrent use;
    - tests that would still pass if the feature were broken;
+   - coverage lost since BASE through deleted or skipped tests, weaker assertions or lower thresholds. Check whether a replacement still runs and catches the same failure. For any remaining gap, name the affected guarantee and check for an authorized exception against the contract;
    - words in the UI or docs that promise behavior the code lacks.
 4. Report each problem in `docs/templates/finding.md` format, marked verified (you reproduced it) or inferred, and classed blocker, this slice, later or backlog. Only blockers hold the slice.
 5. No general advice, no style notes, no rewrite suggestions outside a finding. If you find nothing, write "no findings" and list what you checked.
