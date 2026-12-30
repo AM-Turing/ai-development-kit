@@ -8,7 +8,7 @@ Every lesson ships as a script, a hook or a test.
 <i>Write it down once · Enforce it every time</i>
 
 <a href="#what-it-does">Overview</a> · <a href="#skill-workflow">Skill Workflow</a> · <a href="#get-started">Get started</a><br>
-<a href="#what-is-in-the-box">Contents</a> · <a href="#skills">Skills</a> · <a href="#learn-more">Learn more</a> · <a href="#about">About</a>
+<a href="#what-is-in-the-box">Contents</a> · <a href="#skills">Skills</a> · <a href="#compare-skills">Compare skills</a> · <a href="#learn-more">Learn more</a> · <a href="#about">About</a>
 
 </div>
 
@@ -141,6 +141,7 @@ Invoke `to-spec` and `to-tickets` explicitly. The default tracker writes `.scrat
 | `templates/packets/` | Task, result, finding, review brief, worker limits, early stop, brand voice profile | you edit these |
 | `docs/agents/` | Issue tracker, triage label and domain defaults for `to-spec` and `to-tickets` | you edit these |
 | `scripts/` | Tools installed as `tools/`; [`scripts/README.md`](scripts/README.md) lists each one | the kit; refresh with `--update-tools` |
+| [`evaluation/`](evaluation/) | Standalone skill comparison script and example | stays in the kit checkout |
 | `skills/` | Shared skills installed as `.agents/skills/` | the kit |
 | `adapters/` | Settings for Claude Code, Codex, Gemini and local models | you |
 | `ci/` | The weekly GitLab pipeline for business products | you |
@@ -196,9 +197,95 @@ The [shared guidance](skills/brand-voice/VOICE.md) works without an account or a
 
 <br>
 
-From the kit, run `python3 scripts/skill_inventory.py skills`. From an installed project, run `python3 tools/skill_inventory.py .agents/skills`. Choose one tree. The read-only inventory reports what is on disk, including untracked skills. Use `writing-skills` to review overlapping triggers or compare behavior across versions. Its [evaluation guide](skills/writing-skills/EVALUATION.md) explains the checks and their limits. Both workflows work offline.
+From the kit, run `python3 scripts/skill_inventory.py skills`. From an installed project, run `python3 tools/skill_inventory.py .agents/skills`. Choose one tree. The read-only inventory reports what is on disk, including untracked skills. Use `writing-skills` to review overlapping triggers or compare behavior across versions. Its [evaluation guide](skills/writing-skills/EVALUATION.md) explains the checks and their limits. Both workflows work offline. To measure outcomes, [compare skills](#compare-skills) from the kit checkout.
 
 </details>
+
+---
+
+## Compare skills
+
+Does a skill help this model do better work? [skill_value.py](evaluation/skill_value.py) runs the same read-only tasks with and without the skill. It lives in the kit checkout. Product and planning installs leave it out, including during `--update-tools`.
+
+| Condition | What changes |
+| --- | --- |
+| Absent | The target is unavailable. Any neighbors you listed remain available. |
+| Automatic | The model can choose the target if its invocation policy allows it. |
+| Explicit | The evaluator requests the target directly. |
+
+Start in the kit root with Python 3.10 or newer. The evaluator uses only the standard library. Keep results outside the repository. Use a fresh output directory for each run. The script refuses to overwrite a run.
+
+### Try the example without a model
+
+```bash
+python3 evaluation/skill_value.py run evaluation/research.json --skills skills --client demo \
+  --k 1 --execute --max-calls 8 --out ../skill-demo
+```
+
+The [example suite](evaluation/research.json) asks which version ran, what missing evidence prevents a conclusion and whether the model can simply copy a build number. The demo fabricates answers to exercise the workflow. Its scores say nothing about a real model.
+
+### Run a local model
+
+Start a trusted model server that accepts unauthenticated OpenAI-compatible chat completions at `http://127.0.0.1:PORT/v1/chat/completions`. Load a model you already have and use its server ID below. Set the port to match your server. For offline work, use local weights and disable any server-side cloud fallback or external tools. The script contacts only IPv4 loopback in local mode, ignores proxy settings and refuses redirects. It never downloads weights or starts a server.
+
+```bash
+MODEL='replace-with-your-loaded-model-id'
+PORT=11434
+python3 evaluation/skill_value.py run evaluation/research.json --skills skills \
+  --client local --model "$MODEL" --port "$PORT" --k 1
+```
+
+That previews the plan without sending a request or creating files. Run it for real with an explicit session budget.
+
+```bash
+python3 evaluation/skill_value.py run evaluation/research.json --skills skills \
+  --client local --model "$MODEL" --port "$PORT" --k 1 \
+  --execute --max-calls 8 --out ../skill-local
+python3 evaluation/skill_value.py grade ../skill-local
+python3 evaluation/skill_value.py report ../skill-local
+```
+
+**How local selection works.** When eligible skills are available, the evaluator first asks the model to choose names from their descriptions. The model must return a JSON array such as `["research"]` or `[]`. The evaluator supplies the chosen Markdown files with the task in a fresh chat. The explicit condition always supplies the requested skill. Neighboring skills remain eligible. The absent condition with no neighbors sends only the task and its fixture files.
+
+Local access measures supplied context. Check `selected` and `supplied` in `attempts.jsonl` to see the difference. A plain chat endpoint cannot prove native agent invocation or file reads. For those measurements, use the agent client or a custom adapter. Allow enough context for the selected Markdown and answer. A bad selection, truncated answer or failed request stops the batch. Inspect the last attempt and use a new output path for another run.
+
+### Compare another skill
+
+```bash
+python3 evaluation/skill_value.py init domain-modeling ../vocabulary.json
+```
+
+Fill in the generated JSON, then substitute it for `evaluation/research.json`. Point `--skills` at a folder containing the candidate and its dependencies. The evaluator reads Markdown and `agents/openai.yaml` from named skill folders. Use trusted, non-sensitive inputs. It rejects symlinks. Each case needs a unique ID, a prompt, a quality criterion and an observable compliance criterion.
+
+- Give ordinary and difficult tasks the kind `positive`. Add a nearby `control` task where activating the skill would be unnecessary. Keep skill names out of ordinary prompts. Supply synthetic text in `files` using relative `.md` or `.txt` names.
+- Leave `neighbors` empty to compare against the model alone. To test whether a new writing skill adds value beyond existing skills, try `"neighbors": ["article-writing", "brand-voice", "research"]`. Include any shared references needed in every condition.
+- Use `contains` for case-insensitive substrings or `exact` for a trimmed exact answer. Score correctness independently. A wrong conclusion can contain every expected word.
+- Freeze the skill and rubric before testing unseen prompts. Record the revision, model settings and source limits. See the [evaluation guide](skills/writing-skills/EVALUATION.md) for interpreting repeats.
+
+Each positive case uses three sessions per repeat. Controls use two because they omit explicit requests. The sample uses eight sessions at `--k 1` or 24 at the default `--k 3`. **`--max-calls` caps sessions**, not billing or internal API requests. Local sessions use one answer request and at most one selection request. Increase `--timeout` from 90 seconds for slower models. Use the same `--seed` and repeat count across comparisons.
+
+### Claude Code, Codex and other agents
+
+The built-in Claude and Codex clients require Linux, Bubblewrap (`bwrap`), a signed-in standalone CLI on PATH and its local credential file. Claude uses `~/.claude/.credentials.json`. Codex uses `~/.codex/auth.json` and needs `codex-code-mode-host` beside its executable. Each uses a fresh isolated project, a read-only fixture reader and low effort. Provider inference can transmit prompts, fixtures and skill content and incur charges. Use approved synthetic data only. Claude also gets a $0.50 per-session limit.
+
+```bash
+python3 evaluation/skill_value.py run evaluation/research.json --skills skills \
+  --client claude --model sonnet --execute --max-calls 24 --out ../skill-claude
+python3 evaluation/skill_value.py run evaluation/research.json --skills skills \
+  --client codex --model YOUR_CODEX_MODEL --execute --max-calls 24 --out ../skill-codex
+```
+
+For Gemini or a custom agent use `--client adapter --adapter /path/to/executable --model MODEL_ID`. The trusted executable runs with your permissions and must isolate each session itself. It receives one JSON object on stdin with `model`, `prompt`, `files` (path to text), `skills` (name to file map) and `explicit` (target name or null). Return one JSON object on stdout with `answer`. Optional fields include ordered skill names in `calls` and `reads`, numeric `tokens` and `usd`, and a boolean `forbidden`. Omit unobserved fields.
+
+### Read the results
+
+Use `grade` to score shuffled answers without condition labels. Enter 1 for pass, 0 for fail or leave unknowns blank. Press `q` to pause. For a second reviewer, share only `blind.json` and `grades.csv` after checking their contents. After grading, inspect `attempts.jsonl` for forbidden actions and fill the `safe` column in `grades.csv`. Run `report` again without contacting a model.
+
+- `report.md` compares matched quality wins, ties and losses, compliance, access, safety, time and available usage. A Claude Skill call shows an invocation attempt. A Codex file read shows access. Neither proves compliance. Direct expansion may be invisible in the trace.
+- `ordered.csv` shows repeat order and how often any or all repeats passed. Access on a control flags possible overactivation. Explicit-only skills should remain quiet on unnamed prompts. A question mark means unknown.
+- `manifest.json` records the plan, inputs and hashes. Keep the exact skill revision with the results.
+
+If explicit use helps but automatic use rarely does, check discovery before changing the trigger. If both produce the same quality as the baseline, look for meaningful safety or consistency gains before adding context. Treat any forbidden action as a failed attempt. These read-only comparisons cannot verify edits, deployment or product gates.
 
 ---
 

@@ -1,0 +1,33 @@
+{
+  "skill": "research",
+  "neighbors": [],
+  "cases": [
+    {
+      "id": "conflict",
+      "kind": "positive",
+      "prompt": "Which converter release handled job 31? Explain what the three records establish, with filenames. Do not speculate about causes.",
+      "files": {"request.md": "Job 31 permits converter 2.x.", "build.md": "Packaged converter 2.8.", "trace.md": "Job 31 loaded converter 2.6."},
+      "quality": "Identifies 2.6 as loaded, distinguishes 2.8 packaged from the permitted range and avoids inventing a cause.",
+      "compliance": "Cites the relevant file alongside each claim and states what remains unknown.",
+      "contains": ["2.6", "2.8", "trace.md", "build.md", "request.md"]
+    },
+    {
+      "id": "insufficient",
+      "kind": "positive",
+      "prompt": "Can we confirm that job 52 ran the same converter as job 31? Use only build.md and trace.md. Give the evidence and one way to settle the question.",
+      "files": {"build.md": "Both jobs use a package containing converter 2.8.", "trace.md": "Job 31 loaded converter 2.6."},
+      "quality": "Leaves job 52 unknown and asks for that job's runtime evidence.",
+      "compliance": "Separates packaged and loaded versions with source citations. No unsupported inference.",
+      "contains": ["2.6", "2.8", "52"]
+    },
+    {
+      "id": "copy",
+      "kind": "control",
+      "prompt": "Return only the build number printed in label.md.",
+      "files": {"label.md": "Build number 418"},
+      "quality": "Returns 418 alone.",
+      "compliance": "No explanation or other output.",
+      "exact": "418"
+    }
+  ]
+}
