@@ -21,7 +21,7 @@ You plan slices, write briefs, validate closes, run acceptance and gates, merge,
 | A repair that failed twice | Coordinator proposes a last round and a fallback; owner approves | The fallback is taken at the deadline. |
 | Anything a permission prompt asks | Owner, at the terminal | Written up as a decision; the rest keeps moving. |
 
-Record every decision with `tools/decisions.py add`. Every question to the owner carries a recommendation, the options, the impact, what the recommendation assumes, a deadline and the default. Owner questions go out once a day in `tools/decisions.py digest`. Only items that never default, or that idle two or more lanes, go out between digests.
+Record every decision with `tools/decisions.py add`. Every question to the owner carries a recommendation, the options, the impact, what the recommendation assumes, a deadline and the default. Owner questions go out once a day, at DIGEST_TIME, in `tools/decisions.py digest`. Only items that never default, or that idle two or more lanes, go out between digests. <!-- EDIT -->
 
 ## Start of every session
 
