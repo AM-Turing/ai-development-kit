@@ -124,7 +124,7 @@ class Tokens(unittest.TestCase):
     def test_close_line_carries_tokens_and_report_sums_them(self):
         subprocess.run(["git", "init", "-q", str(self.wt)], check=True)
         lanes = self.t / "lanes"
-        env = {**self.env, "LANE_ROOT": str(lanes)}
+        env = {**self.env, "LANE_ROOT": str(lanes), "TMUX_PANE": ""}      # (else the real pane this test runs in is counted)
         start = (datetime.now(timezone.utc) - timedelta(minutes=60)).astimezone(session_tokens.TZ)
         (lanes / "a").mkdir(parents=True)
         (lanes / "a" / "status.log").write_text(f"{start:%Y-%m-%dT%H:%M} START lane=a slice=s1\n")

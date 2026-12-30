@@ -38,6 +38,7 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | `coord_reset.sh` | The coordinator's reset: refuses a handoff that is stale, over budget or uncommitted, then clears the session when idle and pastes `prompts/coordinator-restart.txt` | When the hook says so, or the owner asks |
 | `restart_at_reset.sh` | Arms a systemd timer for just after a usage reset | Before you leave the machine |
 | `morning_report.py` | Overnight summary with tokens per lane (and cost, with `--prices`), ending in a numbered "Needs you" list | Every morning (cron) |
+| `owner_report.py` | The owner's morning or evening report as one phone page. `draft` writes a notes file with the facts and marks what a person must write; `build` reads every count again and refuses a field left as TODO | At each report time, with the owner-report skill |
 | `usage_pace.py` | Weekly usage against a straight-line plan, with a lane suggestion | Monday; slice boundaries |
 | `module_health.py` | File and function size budgets; fails on growth | Friday; CI |
 | `page_budget.py` | Page asset weight for web products | Friday; CI |

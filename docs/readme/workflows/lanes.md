@@ -36,6 +36,12 @@ Pick the entry that matches your task. For **Explicit** entries, start the promp
 
 > Use owner-pages. Prepare the change page showing exactly what changed in the date picker.
 
+### The owner's report is due
+
+[`owner-report`](../../../skills/owner-report/SKILL.md)
+
+> Use owner-report. Build tonight's report page and list what needs my answer.
+
 ### You are the assigned independent reviewer
 
 [`outside-review`](../../../skills/outside-review/SKILL.md)

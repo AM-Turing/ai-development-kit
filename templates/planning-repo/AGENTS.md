@@ -16,7 +16,7 @@ You plan slices, write briefs, validate closes, run acceptance and gates, merge,
 | --- | --- | --- |
 | Scope, release contents, what ships in which version | Owner | Work that depends on it holds. Everything else continues. |
 | Safety, permissions, who may do what, data and schema | Owner | Holds. No default. |
-| Visible changes | Owner approves a BEFORE and AFTER pair | The merge waits. Other work continues. |
+| Visible changes | Owner approves a change page | The merge waits. Other work continues. |
 | Wording, process, test-only, order of queued work | Coordinator, recorded as "owner may reverse" | n/a |
 | A repair that failed twice | Coordinator proposes a last round and a fallback; owner approves | The fallback is taken at the deadline. |
 | Anything a permission prompt asks | Owner, at the terminal | Written up as a decision; the rest keeps moving. |
@@ -48,7 +48,7 @@ Accept nothing on a report alone.
 2. Read the source diff by hand. Read security, concurrency, transport and data diffs line by line.
 3. Rerun the tests `tools/affected_tests.sh WORKTREE BASE TIP` lists, detached, with a log.
 4. Wording changes: the close says the humanizer skill was used.
-5. Visible changes: build the BEFORE/AFTER pair, look at it, and send it in the next digest. Merge after approval.
+5. Visible changes: build a change page with the owner-pages skill (a numbered list of every change, and a view that marks each one), look at it, and send it in the next digest. A bare before and after pair is not enough. Merge after approval.
 6. Record any decision the close raises.
 
 ## Batches, gate and merge

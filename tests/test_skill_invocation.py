@@ -24,7 +24,7 @@ class Invocation(unittest.TestCase):
             "writing-for-agents", "start-slice", "test-driven-development", "run-tests",
             "judge-failures", "systematic-debugging", "verification-before-completion",
             "requesting-code-review", "outside-review", "receiving-code-review",
-            "coord-restart", "decisions", "slice-brief", "owner-pages", "join-branches",
+            "coord-restart", "decisions", "slice-brief", "owner-pages", "owner-report", "join-branches",
             "validate-close", "merge-batch", "manage-worktrees",
         ):
             with self.subTest(name=name):

@@ -35,7 +35,7 @@ So the kit ships each lesson as something that runs, plus a short explanation of
 - guides for setup, daily work, weekly upkeep and wrap-up;
 - `AGENTS.md`, `STATE.md` and packet templates for a product repository and for a planning repository;
 - tools that block shell habits that are always wrong, keep state files small, record decisions, run tests under memory limits and write the close line of each slice;
-- 41 skills that your agent loads by name; and
+- 42 skills that your agent loads by name; and
 - settings for Claude Code, Codex, Gemini CLI and local models.
 
 The tools use only Python's standard library, bash, git, tmux and systemd, and the research and writing skills work offline.
@@ -157,7 +157,7 @@ The inventory reads `SKILL.md`. Each explicit skill pairs Claude Code’s `disab
 
 | Kind | Skills |
 | --- | --- |
-| Running slices and lanes | `start-slice`, `slice-brief`, `run-tests`, `judge-failures`, `join-branches`, `merge-batch`, `validate-close`, `outside-review`, `owner-pages`, `coord-restart`, `decisions`, `manage-worktrees`, `after-action` |
+| Running slices and lanes | `start-slice`, `slice-brief`, `run-tests`, `judge-failures`, `join-branches`, `merge-batch`, `validate-close`, `outside-review`, `owner-pages`, `owner-report`, `coord-restart`, `decisions`, `manage-worktrees`, `after-action` |
 | Engineering | `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, `codebase-design`, `domain-modeling`, `improve-codebase-architecture`, `prototype` |
 | Specs and planning | `to-spec`, `to-tickets`, `wayfinder`, `handoff`, `claude-goal` |
 | Thinking | `brainstorming`, `grilling`, `grill-me`, `grill-with-docs`, `retro`, `teach` |
