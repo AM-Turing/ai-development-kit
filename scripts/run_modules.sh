@@ -106,7 +106,8 @@ stray_git() {  # prints the first .git found in the temp folder or above it; exi
   local d
   d=$(readlink -f "${TMPDIR:-/tmp}" 2> /dev/null) || d=${TMPDIR:-/tmp}
   while :; do
-    if [ -e "${d%/}/.git" ] || [ -L "${d%/}/.git" ]; then echo "${d%/}/.git"; return 0; fi
+    # Only an empty folder named .git is stray (a sandbox makes those); a .git file or a folder with anything in it is real.
+    if [ -d "${d%/}/.git" ] && [ ! -L "${d%/}/.git" ] && [ -z "$(ls -A "${d%/}/.git" 2> /dev/null)" ]; then echo "${d%/}/.git"; return 0; fi
     [ "$d" = / ] && return 1
     d=$(dirname "$d")
   done
@@ -115,6 +116,7 @@ stray_git() {  # prints the first .git found in the temp folder or above it; exi
 tmpgit_wait() {  # waits out a stray .git; says so once per run
   local max=${TMPGIT_WAIT:-600} waited=0 found
   case $max in ''|*[!0-9]*) max=600 ;; esac
+  [ -e "$TMPGIT_SAID.waited" ] && return 0  # one timed-out wait per run is enough
   found=$(stray_git) || return 0
   while [ "$waited" -lt "$max" ]; do
     if mkdir "$TMPGIT_SAID" 2> /dev/null; then
@@ -123,6 +125,7 @@ tmpgit_wait() {  # waits out a stray .git; says so once per run
     sleep 2; waited=$((waited + 2))
     stray_git > /dev/null || return 0
   done
+  : > "$TMPGIT_SAID.waited"
 }
 
 tmpgit_poll() {  # one check a second for the whole run; writes the time of each sighting
@@ -134,7 +137,7 @@ tmpgit_poll() {  # one check a second for the whole run; writes the time of each
 
 tmpgit_start() {  # tmpgit_start OUTDIR: sets the sighting files and starts the poller
   TMPGIT_SAID=$1/.tmpgit.said TMPGIT_SEEN=$1/.tmpgit.seen
-  rm -rf "$TMPGIT_SAID" "$TMPGIT_SEEN"
+  rm -rf "$TMPGIT_SAID" "$TMPGIT_SAID.waited" "$TMPGIT_SEEN"
   export TMPGIT_SAID TMPGIT_SEEN
   tmpgit_poll &
   TMPGIT_POLLER=$!

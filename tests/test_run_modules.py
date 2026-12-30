@@ -291,6 +291,30 @@ class RunModules(unittest.TestCase):
         self.assertNotIn("another program", done.stderr)
         self.assertNotIn("tmpgit", self.log.read_text())
 
+    def test_a_git_folder_with_a_file_in_it_is_not_stray(self) -> None:
+        self.stray.mkdir()
+        (self.stray / "HEAD").write_text("ref: refs/heads/main\n")
+        start = time.time()
+        done = self.run_script(str(self.wt), str(self.names("test_ok")), str(self.log), TMPGIT_WAIT="30")
+        self.assertLess(time.time() - start, 10, done.stderr)
+        self.assertNotIn("another program", done.stderr)
+        self.assertNotIn("tmpgit", self.log.read_text())
+
+    def test_a_git_file_is_not_stray(self) -> None:
+        self.stray.write_text("gitdir: elsewhere\n")
+        done = self.run_script(str(self.wt), str(self.names("test_ok")), str(self.log), TMPGIT_WAIT="30")
+        self.assertNotIn("another program", done.stderr)
+        self.assertNotIn("tmpgit", self.log.read_text())
+
+    def test_only_the_first_module_waits_when_the_wait_times_out(self) -> None:
+        self.stray.mkdir()
+        start = time.time()
+        done = self.run_script(str(self.wt), str(self.names("test_ok", "test_skip")), str(self.log), "1", TMPGIT_WAIT="2")
+        took = time.time() - start
+        self.assertGreaterEqual(took, 2.0, done.stderr)
+        self.assertLess(took, 3.9, f"the second module waited too: {took:.1f}s")
+        self.assertEqual(len([ln for ln in self.log.read_text().splitlines() if ln.endswith("tmpgit")]), 2)
+
     def test_alone_mode_waits_and_marks_too(self) -> None:
         self.stray.mkdir()
         done = self.run_script("--alone", str(self.wt), "test_ok", str(self.log), "2", TMPGIT_WAIT="2")
