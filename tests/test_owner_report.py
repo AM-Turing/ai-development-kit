@@ -175,11 +175,47 @@ class Report(unittest.TestCase):
         self.fill(self.draft())
         self.assertIn("Title of D-1 (default applied; you may reverse it)", self.page())
 
-    def test_a_change_page_gives_its_reply(self) -> None:
-        self.fill(self.draft(), pages=[{"slice": "FIX-1", "what": "New words", "link": "https://example.test/p"}])
+    def spec(self, folder: str, text: str) -> Path:
+        base = self.dir / folder
+        base.mkdir()
+        for name in ("before.png", "after.png"):
+            (base / name).write_bytes(folder.encode() + name.encode())
+        section = {"id": "c1", "heading": "The button", "words": [{"label": "Button", "removed": "Old", "added": "New"}],
+                   "figures": [{"caption": "BEFORE", "phone": "before.png"},
+                               {"caption": "AFTER", "phone": "after.png", "outlines": [{"change": 1, "left": 5, "top": 6, "width": 20, "height": 8}]}]}
+        (base / "spec.json").write_text(json.dumps({"title": "T", "search": "S", "ask": "A", "changes": [{"tag": "Words", "text": text, "section": "c1"},
+                                        {"tag": "Words", "text": "A second change", "section": "c2"}], "sections": [section, {"id": "c2", "heading": "The note"}]}))
+        return base / "spec.json"
+
+    def test_a_change_page_shows_its_marked_pictures_and_its_reply(self) -> None:
+        entries = [{"slice": f"FIX-{n}", "what": "New words", "link": "https://example.test/p", "spec": str(self.spec(f"p{n}", f"Change of {n}"))} for n in (1, 2)]
+        self.fill(self.draft(), pages=entries)
         page = self.page()
-        self.assertIn("reply “approve FIX-1”", page)
-        self.assertIn('<a href="https://example.test/p">Open the page</a>', page)
+        self.assertIn("reply “approve FIX-1, approve FIX-2”", page)
+        for part in ("Change of 1", "<del>Old</del> <ins>New</ins>", 'src="shots/FIX-1-before.png"', 'src="shots/FIX-2-after.png"',
+                     'class="box" style="left:5%;top:6%;width:20%;height:8%"', "Reply: approve FIX-1", 'href="https://example.test/p"'):
+            self.assertIn(part, page)
+        shots = self.dir / "out" / "shots"      # both pages have a before.png; each keeps its own
+        self.assertEqual([b"p1before.png", b"p2before.png"], [(shots / f"FIX-{n}-before.png").read_bytes() for n in (1, 2)])
+        self.fill(self.draft_again(), pages=[{**entries[0], "sections": ["c2"]}])
+        page = self.page()
+        self.assertIn('<li value="2">A second change</li>', page)
+        self.assertNotIn("Change of 1", page)
+        self.assertEqual([], list(shots.glob("*")))      # no picture of the earlier build is left to be sent
+
+    def draft_again(self) -> dict:
+        return json.loads(self.notes.read_text())
+
+    def test_a_change_page_without_pictures_must_say_why(self) -> None:
+        entry = {"slice": "FIX-1", "what": "New words"}
+        self.fill(self.draft(), pages=[entry])
+        self.assertIn("pages FIX-1: name its change page's SPEC.json", self.refused("build", "--out", str(self.dir / "out")))
+        self.fill(self.draft_again(), pages=[{**entry, "no_pictures": "terminal text only"}])
+        self.assertIn("No pictures: terminal text only", self.page())
+        path = self.spec("gone", "Change")
+        (path.parent / "after.png").unlink()
+        self.fill(self.draft_again(), pages=[{**entry, "spec": str(path)}])
+        self.assertIn("picture not found: after.png", self.refused("build", "--out", str(self.dir / "out")))
 
     def test_every_lane_in_the_state_file_must_be_described(self) -> None:
         notes = self.draft()

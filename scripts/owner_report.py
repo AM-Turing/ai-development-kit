@@ -7,7 +7,7 @@
 draft   reads the sources and writes NOTES.json: the facts, and the few fields only a person or the
         coordinator can write, marked TODO. It refuses to overwrite notes someone has edited.
 build   reads the sources again, so every count is from now and not from the draft, and writes
-        OUT_DIR/index.html. It exits 2 and names each field that still says TODO.
+        OUT_DIR/index.html and OUT_DIR/shots/*. It exits 2 and names each field that still says TODO.
 
 Sources (draft stores them in the notes, build reuses them):
   --register FILE    decision register (decisions.py): open cards, what was settled, coordinator calls
@@ -19,7 +19,10 @@ Sources (draft stores them in the notes, build reuses them):
 Written by hand in the notes: summary, needs, pages, news, lanes (words for each lane), settled and
 calls (one plain sentence each), decisions (the register's text of each open one, to put in plain words;
 the deadline, the default and the reply always come from the register), links ({"D-12": "https://..."}). Only <strong>, <em> and <code> pass through.
-Check the page with owner_page.py --check OUT_DIR CHECK_DIR.
+Each entry of pages is {"slice", "what", "link", "spec"}. spec is the SPEC.json its change page was built from
+(owner_page.py): the report shows that page's numbered changes, marked words and BEFORE and AFTER pictures with
+their outlines. "sections": ["c1"] shows only those. An entry with nothing to show says why in "no_pictures".
+Check the page with owner_page.py --check OUT_DIR CHECK_DIR; owner_page.py --files OUT_DIR lists what to send.
 Times are KIT_TZ (default America/New_York). Standard library only.
 
 Why: the page was built by hand twice a day. Counts came from reading logs, one close with two lines was
@@ -31,6 +34,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zlib
@@ -39,7 +43,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from owner_page import CSS, esc  # noqa: E402
+from owner_page import CSS, SpecError, esc, figure_html, pictures, validate, words_html  # noqa: E402
 
 TODO = "TODO"
 CLOSE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})\S* CLOSE lane=(\S+) slice=(\S+) state=(\S+) tip=(\S+)")
@@ -50,6 +54,7 @@ STATES = {"DONE": "done", "UNFINISHED": "unfinished", "HOLD": "on hold"}
 EXTRA = """
 .card{border:1px solid var(--bd);border-left:6px solid var(--acc);border-radius:6px;padding:14px 16px;margin:0 0 22px;max-width:90ch}
 .card p{margin:.5em 0}.rec{background:var(--ins);padding:8px 10px;border-radius:4px}
+.card h4{margin:1.2em 0 .4em;font-size:16px}.card .narrow{margin:12px 0}
 .card ul{margin:.3em 0;padding-left:1.2em}li{margin:.5em 0}.con,.meta{color:var(--soft)}.meta{font-size:14px}
 .reply{display:inline-block;margin-top:6px;padding:8px 12px;border:2px solid var(--acc);font-weight:600}
 .nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}
@@ -176,7 +181,7 @@ def draft(src: dict, kind: str, path: Path) -> None:
         "links": {},
         "facts_at_draft": {"closes": listed, "gates": [f"{clock(g['at'])} {g['name']}: {gate_text(g)}" for g in f["gates"]],
                            "reviews": f["reviews"], "merges": [f"{m['at']} {m['repo']} {m['branch']}" for m in f["merges"]]},
-        "how": "needs: strings. pages: {slice, what, link}. Delete a settled or calls entry that is not worth the owner's time. "
+        "how": "needs: strings. pages: {slice, what, link, spec}; spec is the change page's SPEC.json, whose pictures the report shows. Delete a settled or calls entry that is not worth the owner's time. "
                "Decisions, change pages and every count are added by build.",
     }
     notes["untouched"] = fingerprint(notes)
@@ -253,6 +258,38 @@ def card(d: dict, answer: str, link: str | None, now: datetime) -> str:
     return "".join(parts)
 
 
+def change_page(p: dict, shots: dict[str, Path]) -> str:
+    """One waiting change page: its numbered changes, marked words and pictures, then the reply. Adds its pictures to shots."""
+    name, body = p["slice"], ""
+    if p.get("spec"):
+        path = Path(p["spec"])
+        spec, base = json.loads(path.read_text(encoding="utf-8")), path.resolve().parent
+        try:
+            validate(spec, base)
+        except SpecError as error:
+            raise ReportError(f"pages {name}: {path}: {error}") from error
+        wanted = p.get("sections") or [s["id"] for s in spec["sections"]]
+        unknown = [i for i in wanted if i not in {s["id"] for s in spec["sections"]}]
+        if unknown:
+            raise ReportError(f"pages {name}: {path} has no section {', '.join(unknown)}")
+        parts = [s for s in spec["sections"] if s["id"] in wanted]
+        prefix = re.sub(r"[^A-Za-z0-9-]+", "-", name)
+        for pic in pictures({"sections": parts}):
+            shots[f"{prefix}-{Path(pic).name}"] = base / pic
+        body = "<ol>" + "".join(f'<li value="{n}">{esc(c["text"])}</li>' for n, c in enumerate(spec["changes"], 1) if c["section"] in wanted) + "</ol>"
+        for s in parts:
+            figures = [{**g, **{k: f"{prefix}-{Path(g[k]).name}" for k in ("phone", "desktop") if g.get(k)}} for g in s.get("figures", [])]
+            body += f"<h4>{esc(s['heading'])}</h4>" + (f'<p class="note">{esc(s["note"])}</p>' if s.get("note") else "")
+            body += "".join(words_html(w) for w in s.get("words", []))
+            body += '<div class="narrow">' + "".join(figure_html(g) for g in figures) + "</div>" if figures else ""
+    elif p.get("no_pictures"):
+        body = f'<p class="note">No pictures: {esc(p["no_pictures"])}</p>'
+    else:
+        raise ReportError(f'pages {name}: name its change page\'s SPEC.json in "spec", so the pictures are shown, or say why there are none in "no_pictures"')
+    link = f'<p><a href="{esc(p["link"])}">Open the full change page</a></p>' if p.get("link") else ""
+    return f'<div class="card"><h3>{esc(name)}: {esc(p["what"])}</h3>{body}{link}<span class="reply">Reply: approve {esc(name)}</span></div>'
+
+
 def tiles(f: dict) -> str:
     by = {word: sum(c["state"] == state for c in f["closes"]) for state, word in STATES.items()}
     split = ", ".join(f"{n} {word}" for word, n in by.items() if n)
@@ -265,7 +302,7 @@ def tiles(f: dict) -> str:
     return '<div class="nums">' + "".join(f"<div><b>{n}</b><span>{esc(t)}</span></div>" for n, t in cells) + "</div>"
 
 
-def render(notes: dict, f: dict, now: datetime) -> str:
+def render(notes: dict, f: dict, now: datetime, shots: dict[str, Path]) -> str:
     kind, pages = notes["kind"], notes.get("pages") or []
     replies = [reply(d) for d in f["open"]] + [f"approve {p['slice']}" for p in pages]      # (from the register, before any rewording)
     shown = [plain(d, (notes.get("decisions") or {}).get(d["id"]) or {}) for d in f["open"]]
@@ -283,8 +320,7 @@ def render(notes: dict, f: dict, now: datetime) -> str:
         decisions += f"<h3>Settled since the last report</h3>{ul(settled)}"
     if calls or defaults:
         decisions += "<h3>Calls you can reverse</h3><p>Reply with the id and what you want instead.</p>" + ul(calls + defaults)
-    page_items = [f"<strong>{esc(p['slice'])}:</strong> {esc(p['what'])}" + (f' <a href="{esc(p["link"])}">Open the page</a>' if p.get("link") else "")
-                  + f'<br><span class="reply">Reply: approve {esc(p["slice"])}</span>' for p in pages]
+    waiting = "".join(change_page(p, shots) for p in pages)
     gate_items = [f"<strong>Gate {esc(g['name'])}</strong>, {clock(g['at'])}: {gate_text(g)}" for g in f["gates"]]
     words = notes.get("lanes") or {}
     known = {r["lane"] for r in f["lanes"]}
@@ -295,7 +331,7 @@ def render(notes: dict, f: dict, now: datetime) -> str:
         raise ReportError(f"lanes: STATE.md lists {', '.join(missing)} but the notes do not; add them (one entry may name several, \"a, c, d\")")
     sections = [("needs", "Needs you", "<ol>" + "".join(f"<li>{n}</li>" for n in needs) + "</ol>" if needs else "<p>Nothing right now.</p>"),
                 ("decisions", f"Open decisions ({len(f['open'])})", decisions),
-                ("pages", "Change pages waiting for approval", ul(page_items) or "<p>None.</p>"),
+                ("pages", "Change pages waiting for approval", waiting or "<p>None.</p>"),
                 ("news", "Since the last report", tiles(f) + ul([esc(n) for n in notes["news"]] + gate_items)),
                 ("lanes", "Lanes now", f"<table><thead><tr><th>Lane</th><th>State</th><th>Work</th></tr></thead><tbody>{rows}</tbody></table>")]
     body = "".join(f'<article id="{i}"><h2>{n}. {esc(h)}</h2>{b}</article>' for n, (i, h, b) in enumerate(sections, 1))
@@ -313,8 +349,15 @@ def build(path: Path, out: Path, now: datetime) -> None:
     left = todos({k: v for k, v in notes.items() if k not in ("facts_at_draft", "how")})
     if left:
         raise ReportError(f"{path} still has TODO in: {', '.join(left)}. Write or delete each one, then build again.")
-    page = render(notes, gather(notes["sources"]), now)
+    shots: dict[str, Path] = {}
+    page = render(notes, gather(notes["sources"]), now, shots)
     out.mkdir(parents=True, exist_ok=True)
+    folder = out / "shots"
+    for old in folder.glob("*"):      # (pictures of an earlier build would be sent with this one)
+        old.unlink()
+    for name, source in shots.items():
+        folder.mkdir(exist_ok=True)
+        shutil.copyfile(source, folder / name)
     (out / "index.html").write_text(page, encoding="utf-8")
 
 

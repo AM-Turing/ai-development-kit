@@ -18,7 +18,7 @@ description: Use when it is time for the owner's morning or evening report, or t
 3. Fill in each field marked `TODO`:
    - `summary`: what matters most, then the most urgent answer. Two short paragraphs at most.
    - `needs`: jobs only the owner can do. Open decisions and change pages are added for you.
-   - `pages`: each change page that waits, with its link.
+   - `pages`: each change page that waits: `slice`, `what`, `link`, and `spec`, the `SPEC.json` it was built from. The report then shows that page's BEFORE and AFTER pictures with their outlines and marked words, so the owner can approve from the report. For a long page, `sections` picks the ones that matter most.
    - `news`: results, one plain sentence each. `facts_at_draft` lists the closes to draw from.
    - `decisions`: the register's text of each open one. Put it in plain words. Keep every option, its letter, and each fact.
    - `settled` and `calls`: one plain sentence each. Delete the ones the owner does not need.
@@ -31,7 +31,7 @@ description: Use when it is time for the owner's morning or evening report, or t
    /usr/bin/python3 tools/owner_page.py --check OUT/page OUT/check
    ```
    Build stops on a field that still says `TODO`. Look at every part in `OUT/check/LOOK.txt`.
-6. Send it as the planning `AGENTS.md` says. If something lands before you send it, build again.
+6. Send every file `tools/owner_page.py --files OUT/page` lists (the page and its pictures), as the planning `AGENTS.md` says. If something lands before you send it, build again.
 7. In the session, give the link and the "Needs you" list. A push notification stays under 200 characters: how many decisions wait, and the most urgent one.
 
 ## Limits
