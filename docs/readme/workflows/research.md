@@ -8,6 +8,8 @@ Decide what evidence would change the answer. Use permitted local sources first.
 
 Cite consequential claims, preserve uncertainty and keep private material local. A handoff supplements existing state. It does not start the next task. Only revise instructions or skills when separately authorized.
 
+If a decision depends on reconciling conflicting evidence, start with `/research` in Claude Code or `$research` in Codex. Ask which source establishes the observed behavior. Copying a value from one file needs no investigation. On clients without skill discovery, point to `.agents/skills/research/SKILL.md` in the installed project.
+
 ## Choose a skill
 
 Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.

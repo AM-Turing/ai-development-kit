@@ -1,6 +1,6 @@
 ---
 name: research
-description: Investigate a factual question using primary sources, including supplied notes, local code, specifications and API documentation. Use for cited findings or a research ticket. Leave open-ended ideation to brainstorming.
+description: Use to verify a factual claim, reconcile conflicting local sources or determine which version or default applies. Includes cited findings and research tickets. Skip simple transcription.
 ---
 
 # Investigate a question

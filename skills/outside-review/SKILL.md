@@ -1,6 +1,6 @@
 ---
 name: outside-review
-description: Use when asked to review a slice or a diff that another model built. Read-only review against the contract, reported as findings.
+description: Use when assigned as the independent reviewer to inspect another builder’s diff or slice against its contract and report findings read-only.
 ---
 
 # Review someone else's slice

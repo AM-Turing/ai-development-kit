@@ -8,6 +8,10 @@ Use one approved brief for one behavior change. Here the task is to reject an em
 
 Keep architectural exploration outside a frozen slice unless assigned. Route failures and skips to [debugging](debug.md). Recheck any repaired tip. Preserve required independent review, then return the result, update solo state and stop.
 
+When independent review is required, name the role explicitly. The builder uses `requesting-code-review` to prepare a neutral brief. Only the assigned independent reviewer uses [`outside-review`](../../../skills/outside-review/SKILL.md) to inspect the change read-only. The recipient uses `receiving-code-review` to check returned findings. Preparing the brief never satisfies the review requirement.
+
+You can invoke any of these directly. For example, the builder can start with `/requesting-code-review` in Claude Code or `$requesting-code-review` in Codex.
+
 ## Choose a skill
 
 Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.

@@ -8,6 +8,8 @@ Which problem should a new export feature solve? Start with the first decision y
 
 The interview choices are alternatives. `grill-me` uses `grilling`. Choose `grill-with-docs` to add domain modeling. Check the configured tracker and storage permissions before creating records. For a ready, approved brief, go straight to [solo development](solo.md).
 
+For an open choice, use `/brainstorming` in Claude Code or `$brainstorming` in Codex to compare alternatives. If the disagreement is about what a term means, use `/domain-modeling` or `$domain-modeling` to test definitions against a counterexample. Reading an agreed definition needs neither workflow.
+
 ## Choose a skill
 
 Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.

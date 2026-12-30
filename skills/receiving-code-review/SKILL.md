@@ -1,6 +1,6 @@
 ---
 name: receiving-code-review
-description: Use when review findings arrive, before accepting, disputing, deferring, or implementing the proposed changes. Applies to human and agent feedback.
+description: Use when a reviewer has returned findings. Evaluate the evidence and proposed fixes before accepting, disputing, deferring or implementing feedback.
 ---
 
 # Evaluate review findings

@@ -1,6 +1,6 @@
 ---
 name: brainstorming
-description: Use when the user wants alternative approaches to an open design, product, research, branding, or business question. Skip when implementing an approved brief or documenting a settled choice.
+description: Use to generate options or compare tradeoffs and recommend a direction for an open design, product, research, branding or business decision. Skip implementation of an approved approach.
 ---
 
 # Explore alternatives

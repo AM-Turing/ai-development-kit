@@ -1,6 +1,6 @@
 ---
 name: requesting-code-review
-description: Use when preparing a change for independent review, including the review checkpoint of an active slice. Use outside-review when assigned to evaluate the change yourself.
+description: Use on the builder side to request an independent review, prepare a neutral reviewer brief or check readiness at a slice review checkpoint.
 ---
 
 # Prepare an independent review
