@@ -1,13 +1,26 @@
 #!/usr/bin/env python3
-"""ticket_graph.py --product DIR --planning DIR --base COMMIT [--feature NAME]... [--json]
+"""ticket_graph.py --product DIR --planning DIR --base COMMIT [--feature NAME]... [--capacity N]
+                [--paths FEATURE/NN=PATH,PATH]... [--hold FEATURE/NN=reason]... [--idle LANE]...
+                [--lane-paths LANE=PATH,PATH]... [--json]
 
-Reads the tickets `to-tickets` wrote (.scratch/FEATURE/issues/NN-slug.md) and checks the links between them.
-Read-only: it writes to stdout and nowhere else. Standard library and git only, no network.
+Says which tickets are done, blocked or ready, which ready ones can run at the same time, and which user stories
+still lack an accepted ticket, with the file and line that prove it. It reads the tickets `to-tickets` wrote
+(.scratch/FEATURE/issues/NN-slug.md), LOG.md and the lane briefs, and writes to stdout and nowhere else.
+Standard library and git only, no network. The same input gives the same output.
 
---product   the repository that holds .scratch/ and docs/agents/
---planning  the folder that holds LOG.md; for solo work, the product again
---base      the commit the next slice would start from
---feature   only this feature, and the features its tickets wait for (repeatable; default: all)
+--product     the repository that holds .scratch/ and docs/agents/
+--planning    the folder that holds LOG.md and lanes/; for solo work, the product again
+--base        the commit the next slice would start from
+--feature     only this feature, and the features its tickets wait for (repeatable; default: all)
+--capacity    the most lanes that may run at one time, busy ones included (solo: 1). Without it, nothing is recommended
+--paths       what a ticket would change. Without it, a ticket is never recommended beside another
+--hold        a ticket that must wait, and why
+--idle        a lane that is not running, whatever its brief says
+--lane-paths  the paths a lane holds, when its brief does not say them in a form this can read
+
+Done means: the last line about the ticket in LOG.md (or archive/LOG-*.md) is
+`validated SLICE_ID (FEATURE/NN, all) at COMMIT: accepted`, and that commit and every other accepted slice of the
+ticket are in the base. A label, a ticked box, a lane's own close and a line that says `part` do not count.
 
 Exit: 0 the tickets are readable, 1 a ticket or a link is wrong (each is listed with its file and line),
 2 bad input. Only local Markdown tickets are read. Wayfinder maps and tickets are left out and named.
@@ -22,7 +35,9 @@ import subprocess
 import sys
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 ROLES = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix")
 FIELD = re.compile(r"^ {0,3}(?:[-*+]\s+)?(?:\*\*|__)?(Blocked by|Status|Covers|Type)\s*"
@@ -33,6 +48,9 @@ HEADING = re.compile(r"^ {0,3}(#+)\s+(.*?)\s*#*\s*$")
 WAYFINDER = re.compile(r"^(?:wayfinder:)?(?:research|prototype|grilling|task)$", re.I)
 NO_BLOCKER = re.compile(r"^(?:none|no blockers?|nothing)(?:\s*[.(,;:\u2013\u2014-]\D*)?$", re.I)
 SPLIT = re.compile(r"(\s*(?:[,;&]|\band\b)\s*)", re.I)
+REFERENCE = re.compile(r"\(([^()/,|]+)/(\d+)\s*,\s*([^(),|]*?)\s*\)")   # (FEATURE/NN, all|part)
+VALIDATED = re.compile(r"(?:^|[|.;])\s*validated\s+(?P<slice>[^()|:]+?)\s*(?P<ref>\([^()]*\))?\s+at\s+"
+                       r"(?P<tip>[0-9a-f]{7,64})(?:\s+\([^()]*\))*\s*:\s*(?P<verdict>.*)$", re.I)
 Key = tuple[str, int]
 
 
@@ -53,6 +71,14 @@ class Ticket:
     criteria: list[str] = field(default_factory=list)
     ticked: int = 0
     depth: int = 0
+    lines: list[str] = field(default_factory=list)
+    state: str = "open"
+    reasons: list[str] = field(default_factory=list)   # why it has this state
+    notes: list[str] = field(default_factory=list)     # what else the coordinator must know
+    evidence: list[Line] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)   # accepted commits the base does not have
+    better: str | None = None                          # a base that has them
+    stale: bool = False
 
     @property
     def key(self) -> Key:
@@ -89,7 +115,8 @@ def config(root: Path, name: str) -> list[str]:
     try:
         return split_lines(path.read_bytes())
     except (OSError, UnicodeDecodeError):
-        raise BadInput(f"cannot read docs/agents/{name} in {root}. The kit installs it: restore it, then run this again.") from None
+        raise BadInput(f"cannot read docs/agents/{name} in {root}. The kit installs it: restore it, then run this "
+                       "again.") from None
 
 
 def check_tracker(root: Path) -> None:
@@ -175,6 +202,7 @@ def read_ticket(t: Ticket, lines: list[str], roles: dict[str, str], bad) -> bool
     if m and int(m.group(1)) != int(t.digits):
         bad("number", [f"{t.file}:{head[0]}"], f"the heading says {m.group(1)} and the file name says {t.digits}. "
             "Make them the same.")
+    t.lines = lines
     t.criteria, t.ticked = criteria_of(lines)
     t.covers = next(iter(fields.get("covers", [])), None)
 
@@ -376,19 +404,408 @@ class Tickets:
 class Git:
     """Read-only git in the product repository: no index refresh, no fetch, no settings from a calling hook."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, base: str):
         self.root = root
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k.startswith("GIT_CONFIG_")}
-        self.env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+        self.env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0",
+                        GIT_LITERAL_PATHSPECS="1", LC_ALL="C")
+        self.seen: dict[tuple[str, ...], bytes | None] = {}
+        if self.run("rev-parse", "--git-dir") is None:
+            raise BadInput(f"{root} is not a git repository git can read.")
+        found = self.commit(base)
+        if found is None:
+            raise BadInput(f"--base: {base} is not a commit in {root}.")
+        self.base = found
+        names = (self.run("ls-tree", "-r", "-z", "--name-only", self.base) or b"").decode("utf-8", "replace")
+        self.files = set(filter(None, names.split("\0")))
+        self.folders = {str(parent) for f in self.files for parent in Path(f).parents} - {"."}
 
     def run(self, *args: str) -> bytes | None:
         """The output, or None when git says no."""
-        r = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, env=self.env)
-        return r.stdout if r.returncode == 0 else None
+        if args not in self.seen:
+            r = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, env=self.env)
+            self.seen[args] = r.stdout if r.returncode == 0 else None
+        return self.seen[args]
 
     def commit(self, name: str) -> str | None:
         out = self.run("rev-parse", "--verify", "--quiet", "--end-of-options", f"{name}^{{commit}}")
         return out.decode().strip() if out else None
+
+    def tip(self, short: str) -> str | None:
+        """The commit a log line names. A branch that happens to have that name does not count."""
+        full = self.commit(short)
+        return full if full and full.startswith(short) else None
+
+    def has(self, commit: str, tip: str) -> bool:
+        return self.run("merge-base", "--is-ancestor", tip, commit) is not None
+
+    def in_base(self, short: str) -> bool:
+        full = self.tip(short)
+        return full is not None and self.has(self.base, full)
+
+    def holds_all(self, tips: list[str]) -> str | None:
+        """The one commit, among the base and these tips, that holds the base and every tip."""
+        known = [self.tip(t) for t in tips]
+        if None in known:
+            return None
+        every = [self.base, *sorted({k for k in known if k})]
+        return next((c for c in every if all(self.has(c, other) for other in every)), None)
+
+    def text(self, commit: str, path: str) -> list[str] | None:
+        blob = self.run("cat-file", "blob", f"{commit}:./{path}")
+        try:
+            return None if blob is None else split_lines(blob)
+        except UnicodeDecodeError:
+            return None
+
+    def text_at(self, path: str, when: str) -> list[str] | None:
+        """The file as the base's history had it at the end of that minute (KIT_TZ, as stamp.sh writes it)."""
+        zone = os.environ.get("KIT_TZ", "America/New_York")
+        try:
+            limit = datetime.strptime(when, "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo(zone)).timestamp() + 59
+        except (ValueError, OSError, ZoneInfoNotFoundError):
+            raise BadInput(f'cannot read the time "{when}" in the zone KIT_TZ={zone}.') from None
+        rows = (self.run("rev-list", "--timestamp", self.base, "--", path) or b"").decode().split("\n")
+        sha = next((r.split()[1] for r in rows if r and int(r.split()[0]) <= limit), None)
+        return self.text(sha, path) if sha else None
+
+
+@dataclass
+class Line:
+    """One `validated` line of the log."""
+    where: str
+    time: str
+    slice: str
+    verdict: str   # accepted, sent back or unclear
+    tip: str = ""
+    scope: str = ""
+    key: Key | None = None
+
+
+def planning_text(planning: Path, name: str) -> list[str]:
+    try:
+        return split_lines((planning / name).read_bytes())
+    except (OSError, UnicodeDecodeError):
+        raise BadInput(f"cannot read {name} in {planning} as UTF-8 text.") from None
+
+
+def read_log(planning: Path) -> list[Line]:
+    """Every acceptance line, oldest first: the months ctxbudget.py moved to archive/, then LOG.md."""
+    out: list[Line] = []
+    for path in [*sorted((planning / "archive").glob("LOG-*.md")), planning / "LOG.md"]:
+        name = path.relative_to(planning).as_posix()
+        for n, line in enumerate(planning_text(planning, name), 1):
+            if not re.search(r"validated\b", line, re.I):
+                continue
+            refs = REFERENCE.findall(line)
+            stamp = re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d(?=\s)", line)
+            m = VALIDATED.search(line[16:]) if stamp else None
+            verdict = "unclear"
+            formed = not refs or (len(refs) == 1 and m and REFERENCE.fullmatch(m["ref"] or "") and refs[0][2] in ("all", "part"))
+            if m and formed:
+                verdict = ("accepted" if re.match(r"accepted\s*(?:$|[.,;(|])", m["verdict"], re.I)
+                           else "sent back" if re.match(r"sent back\b", m["verdict"], re.I) else "unclear")
+            for feature, number, scope in refs or [("", "0", "")]:
+                out.append(Line(f"{name}:{n}", stamp.group() if stamp else "", same(m["slice"]) if m else "", verdict,
+                                m["tip"].lower() if m else "", scope, (feature.strip(), int(number)) if refs else None))
+    return out
+
+
+def outside(git: Git, tips: list[str]) -> str:
+    """Accepted commits the base does not have, and the base that would."""
+    gone = [t for t in tips if git.tip(t) is None]
+    if gone:
+        return (f"{', '.join(t[:9] for t in gone)} is not a commit in the product. If it was amended, validate the slice "
+                "again at the new commit.")
+    better = git.holds_all(tips)
+    names = ", ".join(t[:9] for t in tips)
+    return (f"{names} is not in the base. Base {better[:12]} has it." if better else
+            f"{names} is not in the base, and no single commit has both. Join them first (join-branches).")
+
+
+def judge(t: Ticket, log: list[Line], git: Git) -> None:
+    """What the acceptance lines say. The last line decides; every accepted slice must be in the base."""
+    t.evidence = [e for e in log if e.key == t.key]
+    if not t.evidence:
+        return
+    last = t.evidence[-1]
+    if last.verdict == "unclear":
+        t.state = "unknown"
+        t.reasons.append(f"{last.where} names this ticket and cannot be read. Add a line of the form `validated SLICE_ID "
+                         f"({t.id}, all) at COMMIT: accepted`, or `sent back: REASON`.")
+        return
+    latest = {e.slice: e for e in t.evidence if e.verdict != "unclear"}
+    t.missing = sorted({e.tip for e in latest.values() if e.verdict == "accepted" and not git.in_base(e.tip)})
+    whole = last.verdict == "accepted" and last.scope == "all"
+    if last.verdict == "sent back":
+        t.notes.append(f"its last slice was sent back ({last.where})")
+    elif not whole:
+        t.notes.append(f"accepted in part ({last.where}): it is done when a later line says all")
+    if t.missing:
+        t.state = "accepted-not-in-base" if whole else "blocked"
+        t.better = git.holds_all(t.missing)
+        t.reasons.append(outside(git, t.missing))
+    elif whole:
+        t.state = "done"
+
+
+def check_text(t: Ticket, git: Git, spec: list[str] | None) -> None:
+    """Text a brief must carry, and text that changed after the ticket was accepted."""
+    if t.state in ("done", "accepted-not-in-base"):
+        when = t.evidence[-1]
+        spec_file = f".scratch/{t.feature}/spec.md"
+        checks = [("the ticket's criteria", t.file, criteria_of(t.lines)[0], lambda old: criteria_of(old)[0])]
+        if spec is not None:
+            checks.append((spec_file, spec_file, tidy(spec), tidy))
+        for what, path, now, read in checks:
+            old = git.text_at(path, when.time)
+            if old is None:
+                t.notes.append(f"cannot tell whether {what} changed after the acceptance: the base has no copy from then")
+            elif read(old) != now:
+                t.stale = True
+                t.notes.append(f"stale evidence: {what} changed after {when.time} ({when.where}). Check it again")
+    elif t.file not in git.files:
+        t.notes.append("this file is not in the base, so the brief must carry its text")
+    elif tidy(git.text(git.base, t.file) or []) != tidy(t.lines):
+        t.notes.append("this file differs from the copy in the base, so the brief must carry its text")
+
+
+def tidy(lines: list[str]) -> list[str]:
+    return [line.rstrip() for line in "\n".join(lines).strip().split("\n")]
+
+
+@dataclass
+class Lane:
+    name: str
+    where: str
+    slice: str = ""
+    busy: bool = True
+    holds: bool = True   # its paths are taken
+    paths: list[str] = field(default_factory=list)
+    tickets: list[str] = field(default_factory=list)
+    note: str = ""
+
+
+def clean_path(text: str) -> str:
+    """A path in the product, cut at the first wildcard. '' is the whole product."""
+    parts: list[str] = []
+    if text.startswith(("/", "~")):
+        raise BadInput(f"{text}: give paths from the top of the product.")
+    for part in text.split("/"):
+        if re.search(r"[*?\[{]", part):
+            break
+        if part == "..":
+            if not parts:
+                raise BadInput(f"{text}: this path leaves the product.")
+            parts.pop()
+        elif part not in ("", "."):
+            parts.append(part)
+    return "/".join(parts)
+
+
+def path_list(text: str) -> list[str]:
+    return [clean_path(p.strip()) for p in text.split(",") if p.strip()]
+
+
+def overlap(a: str, b: str) -> str | None:
+    """The narrower path when one holds the other."""
+    for wide, narrow in ((a, b), (b, a)):
+        if not wide or narrow == wide or narrow.startswith(wide + "/"):
+            return narrow or wide or "the whole product"
+    return None
+
+
+def brief_paths(lines: list[str], git: Git) -> list[str]:
+    """The paths of the `Owned paths:` text. A short name is looked up in the base."""
+    joined = "\n".join(lines)
+    m = re.search(r"owned paths?\W*?(?::\**|(?=\s`))\s*(.*(?:\n(?!\s*\n).*)*)", joined, re.I)
+    if not m:
+        return []
+    first, *rest = re.split(r"(?<=\.)\s+(?=[A-Z*])", m.group(1).split("\n")[0] or m.group(1))
+    kept = [first, *(s for s in rest if not re.search(r"\b(?:not|no|never|temp|limits?)\b", s, re.I))]
+    found: set[str] = set()
+    for word in re.findall(r"`([^`]+)`|(\S+)", " ".join(kept)):
+        name = (word[0] or word[1]).strip("`,;:()*").rstrip(".") if not word[0].endswith("/") else word[0]
+        if name in ("and/or", "e.g", "i.e") or not re.fullmatch(r"[\w.][\w./*\[\]{},-]*", name) or not (
+                "/" in name or re.search(r"\.[A-Za-z]\w{0,9}$", name)):
+            continue
+        path = clean_path(name) if not name.startswith("..") else ""
+        if not path:
+            continue
+        inside = git.files | git.folders
+        full = {path} if path in inside else {p for p in inside if p.endswith("/" + path)}
+        found |= full or {path}
+    return sorted(found)
+
+
+def read_lanes(planning: Path, ids: list[str], log: list[Line], git: Git, idle: list[str],
+               given: dict[str, list[str]]) -> list[Lane]:
+    sys.dont_write_bytecode = True
+    from brief_check import HEADER, body_of   # the brief's first line and its result packet, read in one place
+
+    lanes: list[Lane] = []
+    conf = planning / "lanes/lanes.conf"
+    rows = planning_text(planning, "lanes/lanes.conf") if conf.is_file() else []
+    for n, row in enumerate(rows, 1):
+        cells = row.split()
+        if not cells or cells[0].startswith("#"):
+            continue
+        if len(cells) < 6:
+            raise BadInput(f"lanes/lanes.conf:{n} has {len(cells)} fields, and the brief file is the sixth.")
+        lane = Lane(cells[0], cells[5])
+        lanes.append(lane)
+        if lane.name in idle or not (planning / cells[5]).is_file():
+            lane.busy = lane.holds = False
+            lane.note = "free: --idle" if lane.name in idle else "free: it has no brief"
+            continue
+        whole = planning_text(planning, cells[5])
+        brief = body_of("\n".join(whole)).split("\n")
+        first = next((i for i, line in enumerate(brief) if line.strip()), 0)
+        lane.where = f"{cells[5]}:{len(whole) - len(brief) + first + 1}"
+        head = HEADER.match(brief[first])
+        lane.slice = head.group(2) if head else ""
+        lane.paths = given.get(lane.name) or brief_paths(brief, git)
+        named = [brief[first], *(line for line in brief if re.match(r"^\W*Issues?:", line, re.I))]
+        lane.tickets = [i for i in ids if any(re.search(rf"(?<![\w/.-]){re.escape(i)}(?!\w)", line) for line in named)]
+        release(lane, brief[first], log, git)
+    for name in [*idle, *given]:
+        if name not in [lane.name for lane in lanes]:
+            raise BadInput(f"there is no lane {name} in lanes/lanes.conf.")
+    return lanes
+
+
+def release(lane: Lane, header: str, log: list[Line], git: Git) -> None:
+    """A lane is free once a line newer than its brief accepts its slice. Its paths wait until the base has the work."""
+    day, clock = re.search(r"\d{4}-\d\d-\d\d", header), re.search(r"\b\d\d:\d\d\b", header)
+    stamp = f"{day.group()} {clock.group()}" if day and clock else ""
+    word = re.compile(rf"(?<![\w-]){re.escape(same(lane.slice))}(?![\w-])")
+    lines = [e for e in log if lane.slice and stamp and e.time >= stamp and word.search(e.slice)]
+    if lines and lines[-1].verdict == "accepted":
+        lane.busy, lane.tickets = False, []
+        lane.holds = not git.in_base(lines[-1].tip)
+        lane.note = f"free: accepted ({lines[-1].where})" + (", and its work is not in the base yet" if lane.holds else "")
+
+
+WHY_NOT = {"needs-triage": "nobody has checked it yet", "needs-info": "it waits for an answer",
+           "ready-for-human": "a person does this one", "wontfix": "it will not be built"}
+WAITS = {"wontfix": "will not be built. Remove the link or change that ticket", "ready": "can start now",
+         "accepted-not-in-base": "is accepted", "blocked": "is blocked too", "active": "is in a lane now",
+         "held": "is on hold", "not-ready": "is not ready for an agent", "unknown": "has a log line that cannot be read"}
+
+
+def place(chosen: list[Ticket], lanes: list[Lane], holds: dict[Key, str], git: Git) -> None:
+    """Give every ticket the acceptance lines did not settle its state. Blockers come first in the list."""
+    by_key = {t.key: t for t in chosen}
+    for t in chosen:
+        for b in (by_key[k] for k in t.blockers):
+            if b.stale:
+                t.notes.append(f"the evidence for its blocker {b.id} is stale")
+        if t.state in ("done", "accepted-not-in-base", "unknown"):
+            continue
+        waits = [by_key[k] for k in t.blockers if by_key[k].state != "done"]
+        for b in waits:
+            t.reasons.append(f"waits for {b.id}, which " + (WAITS["wontfix"] if b.status == "wontfix" else WAITS[b.state]))
+        if waits and all(b.state == "accepted-not-in-base" for b in waits):
+            tips = sorted({tip for b in waits for tip in b.missing} | set(t.missing))
+            t.better = git.holds_all(tips)
+            t.reasons.append(outside(git, tips))
+        at = [lane for lane in lanes if t.id in lane.tickets]
+        t.reasons += [f"lane {lane.name} has it ({lane.where})" for lane in at]
+        if t.key in holds:
+            t.reasons.append(f"on hold: {holds[t.key]}")
+        if t.status != "ready-for-agent":
+            t.reasons.append(f"its status is {t.status}: {WHY_NOT[t.status]}")
+        t.state = ("active" if at else "blocked" if waits or t.state == "blocked" else "held" if t.key in holds
+                   else "ready" if t.status == "ready-for-agent" else "not-ready")
+
+
+def recommend(chosen: list[Ticket], lanes: list[Lane], paths: dict[Key, list[str]],
+              capacity: int | None) -> tuple[list[str], list[tuple[str, str]]]:
+    """Ready tickets that can run at the same time, first in order first, and why each other one was left out."""
+    ready = [t for t in chosen if t.state == "ready"]
+    if capacity is None:
+        return [], [(t.id, "no --capacity given") for t in ready]
+    busy = [lane for lane in lanes if lane.busy]
+    taken = [(f"lane {lane.name}", p) for lane in lanes if lane.holds for p in lane.paths]
+    unread = [lane.name for lane in lanes if lane.holds and not lane.paths]
+    picks: list[str] = []
+    left: list[tuple[str, str]] = []
+    for t in ready:
+        mine = paths.get(t.key)
+        clash = next(((who, both) for who, p in taken for m in mine or [] if (both := overlap(m, p)) is not None), None)
+        if mine is None:
+            why = "paths not stated"
+        elif clash:
+            why = f"{clash[0]} has {clash[1]}"
+        elif unread:
+            why = f"the paths of lane {', '.join(unread)} cannot be read. Give them with --lane-paths"
+        elif len(busy) + len(picks) >= capacity:
+            why = f"no free lane: {len(busy)} busy, {len(picks)} recommended, capacity {capacity}"
+        else:
+            picks.append(t.id)
+            taken += [(t.id, m) for m in mine]
+            continue
+        left.append((t.id, why))
+    if not picks and not busy and not any(lane.holds for lane in lanes):
+        alone = next((t.id for t in ready if t.key not in paths), None)   # nothing runs beside it, so nothing can clash
+        if alone:
+            return [alone], [row for row in left if row[0] != alone]
+    return picks, left
+
+
+def trace(tickets: Tickets, chosen: list[Ticket], specs: dict[str, list[str] | None]) -> list[dict]:
+    """Which ticket covers which user story, from the optional `Covers:` lines."""
+    out: list[dict] = []
+    for name, spec in specs.items():
+        mine = [t for t in chosen if t.feature == name]
+        numbers: list[int] = []
+        inside = False
+        for line in spec or []:
+            if m := HEADING.match(line):
+                inside = same(m.group(2)) == "user stories" if len(m.group(1)) <= 2 else inside
+            elif inside and (m := re.match(r"^ {0,3}(\d+)[.)]\s", line)):
+                numbers.append(int(m.group(1)))
+        fault = ("has no spec.md" if spec is None else "has no numbered list under `## User Stories` in spec.md"
+                 if not numbers else "uses a story number more than once in spec.md" if len(set(numbers)) < len(numbers) else "")
+        if fault:
+            tickets.notes.append((name, f"{name} {fault}, so its stories are not traced."))
+            continue
+        covers: dict[str, set[int]] = {}
+        for t in mine:
+            text = re.sub(r"\b(?:user )?stor(?:y|ies)\b|\band\b|[`*#.]", " ", t.covers[1] if t.covers else "", flags=re.I)
+            spans = re.findall(r"(\d+)(?:\s*[-\u2013]\s*(\d+))?", text)
+            wild = any(b and not 0 <= int(b) - int(a) < 1000 for a, b in spans)
+            if not spans or wild or not re.fullmatch(r"[\d\s,;\u2013-]+", text):
+                t.notes.append("not traced to a story: " + ("its `Covers:` line is not a list of story numbers" if t.covers
+                                                            else "it has no `Covers:` line"))
+                continue
+            covers[t.id] = {n for a, b in spans for n in range(int(a), int(b or a) + 1)}
+            for n in sorted(covers[t.id] - set(numbers)):
+                t.notes.append(f"its `Covers:` line names story {n}, which spec.md does not have")
+        state = {t.id: t.state for t in mine}
+        for n in sorted(numbers):
+            by = [i for i in covers if n in covers[i]]
+            out.append({"feature": name, "number": n, "tickets": by, "state": "uncovered" if not by else
+                        "accepted" if all(state[i] == "done" for i in by) else "open"})
+    return out
+
+
+def pairs(rows: list[str], name: str, need: str) -> list[tuple[str, str]]:
+    out = []
+    for row in rows:
+        left, sep, right = row.partition("=")
+        if not sep or not left.strip() or not right.strip():
+            raise BadInput(f"{name} {row}: write it as {need}.")
+        out.append((left.strip(), right.strip()))
+    return out
+
+
+def ticket_key(chosen: list[Ticket], text: str, name: str) -> Key:
+    feature, _, number = text.rpartition("/")
+    found = [t.key for t in chosen if number.isdecimal() and t.key == (feature, int(number))]
+    if not found:
+        raise BadInput(f"{name}: there is no ticket {text}. Write it as FEATURE/NN.")
+    return found[0]
 
 
 def analyze(o: argparse.Namespace) -> dict:
@@ -398,22 +815,66 @@ def analyze(o: argparse.Namespace) -> dict:
             raise BadInput(f"{name}: there is no folder {path}.")
     if not (planning / "LOG.md").is_file():
         raise BadInput(f"no LOG.md in {planning}. It holds the acceptance lines. For solo work, give the product as --planning.")
+    if o.capacity is not None and not (o.capacity.isdecimal() and int(o.capacity) > 0):
+        raise BadInput(f"--capacity {o.capacity}: give the most lanes that may run at one time, 1 or more.")
     check_tracker(product)
     tickets = Tickets(product, read_labels(product))
-    git = Git(product)
-    if git.run("rev-parse", "--git-dir") is None:
-        raise BadInput(f"{product} is not a git repository git can read.")
-    base = git.commit(o.base)
-    if base is None:
-        raise BadInput(f"--base: {o.base} is not a commit in {product}.")
+    git = Git(product, o.base)
     chosen = tickets.select(o.feature)
     if tickets.problems:
         return {"valid": False, "problems": [{"kind": p.kind, "files": p.files, "message": p.message, "chain": p.chain}
                                              for p in tickets.problems]}
+    paths: dict[Key, list[str]] = {}
+    for ref, text in pairs(o.paths, "--paths", "FEATURE/NN=PATH,PATH"):
+        paths.setdefault(ticket_key(chosen, ref, "--paths"), []).extend(path_list(text))
+    holds = {ticket_key(chosen, ref, "--hold"): why for ref, why in pairs(o.hold, "--hold", "FEATURE/NN=reason")}
+    given = {lane: path_list(text) for lane, text in pairs(o.lane_paths, "--lane-paths", "LANE=PATH,PATH")}
+
+    log = read_log(planning)
+    features = sorted({t.feature for t in chosen})
+    specs: dict[str, list[str] | None] = {}
+    for name in features:
+        path = product / ".scratch" / name / "spec.md"
+        try:
+            specs[name] = split_lines(path.read_bytes()) if path.is_file() else None
+        except (OSError, UnicodeDecodeError):
+            raise BadInput(f"cannot read .scratch/{name}/spec.md as UTF-8 text.") from None
+    lanes = read_lanes(planning, [t.id for t in chosen], log, git, o.idle, given)
+    for t in chosen:
+        judge(t, log, git)
+        check_text(t, git, specs[t.feature])
+    place(chosen, lanes, holds, git)
+    picks, left = recommend(chosen, lanes, paths, int(o.capacity) if o.capacity else None)
+    stories = trace(tickets, chosen, specs)
+    known = {t.key for t in chosen}
+    notes = [n for _, n in tickets.notes]
+    notes += [f"{e.where} names {e.key[0]}/{e.key[1]:02d}, and there is no such ticket."
+              for e in log if e.key and e.key[0] in features and e.key not in known]
+    if not (planning / "lanes/lanes.conf").is_file():
+        notes.append("There is no lanes/lanes.conf in the planning folder, so no running lane was read.")
     ids = {t.key: t.id for t in chosen}
-    return {"valid": True, "base": base, "notes": [n for _, n in tickets.notes],
-            "tickets": [{"id": t.id, "title": t.title, "file": t.file, "status": t.status,
-                         "blocked_by": [ids[b] for b in t.blockers]} for t in chosen]}
+    return {
+        "valid": True, "base": git.base, "capacity": int(o.capacity) if o.capacity else None,
+        "tickets": [{
+            "id": t.id, "title": t.title, "file": t.file, "status": t.status, "state": t.state,
+            "blocked_by": [ids[b] for b in t.blockers], "reasons": t.reasons, "notes": t.notes, "base_that_works": t.better,
+            "evidence": [{"where": e.where, "time": e.time, "slice": e.slice.upper(), "scope": e.scope, "commit": e.tip,
+                          "verdict": e.verdict} for e in t.evidence],
+            "criteria": {"total": len(t.criteria), "ticked": t.ticked}, "paths": paths.get(t.key)} for t in chosen],
+        "recommended": picks, "not_recommended": [{"id": i, "reason": why} for i, why in left],
+        "lanes": [{"lane": x.name, "brief": x.where, "slice": x.slice, "busy": x.busy, "paths": x.paths if x.holds else [],
+                   "tickets": x.tickets, "note": x.note} for x in lanes],
+        "stories": stories, "notes": notes}
+
+
+GROUPS = (("ready", "Can start now"), ("active", "In a lane now"), ("accepted-not-in-base", "Accepted, but not in this base"),
+          ("unknown", "Cannot tell"), ("held", "On hold"), ("not-ready", "Not ready for an agent"), ("blocked", "Blocked"),
+          ("done", "Done"))
+
+
+def plain(text: str) -> str:
+    """A title or a file name cannot move the cursor or color the terminal."""
+    return "".join(c if c == "\n" or unicodedata.category(c) != "Cc" else "?" for c in text)
 
 
 def report(d: dict) -> str:
@@ -421,11 +882,37 @@ def report(d: dict) -> str:
         out = [f"{len(d['problems'])} problem(s). Fix them first: no ticket is recommended until the links are right."]
         for p in d["problems"]:
             out += ["", *p["files"], f"  {p['message']}"]
-        return "\n".join(out)
-    out = [f"Base {d['base'][:12]}"]
-    out += [f"{t['id']}  {t['title']}" + (f"  (blocked by {', '.join(t['blocked_by'])})" if t["blocked_by"] else "")
-            for t in d["tickets"]]
-    return "\n".join(out + d["notes"])
+        return plain("\n".join(out))
+    out = [f"Base {d['base'][:12]}. {len(d['tickets'])} ticket(s)."]
+    for state, name in GROUPS:
+        rows = [t for t in d["tickets"] if t["state"] == state]
+        out += ["", f"{name}: {len(rows)}"] if rows else []
+        for t in rows:
+            out.append(f"  {t['id']}  {t['title']}  [{t['file']}]")
+            if state in ("done", "accepted-not-in-base"):
+                last = t["evidence"][-1]
+                out.append(f"      accepted at {last['commit'][:9]}, {last['where']}")
+            out += [f"      {text}" for text in t["reasons"] + t["notes"]]
+            if state != "done" and t["criteria"]["ticked"]:
+                out.append(f"      {t['criteria']['ticked']} of {t['criteria']['total']} boxes are ticked. A box is not proof")
+    if d["capacity"] is None:
+        out += ["", "Recommended: nothing yet. Give --capacity, the most lanes that may run at one time."]
+    else:
+        out += ["", f"Recommended: {', '.join(d['recommended']) or 'none'}"]
+        out += [f"  not {e['id']}: {e['reason']}" for e in d["not_recommended"]]
+    if d["lanes"]:
+        out += ["", "Lanes"]
+        for x in d["lanes"]:
+            text = x["note"] or f"busy with {x['slice'] or 'a slice its brief does not name'} ({x['brief']})"
+            held = f". Holds {', '.join(x['paths'])}" if x["paths"] else ". Its paths cannot be read" if x["busy"] else ""
+            out.append(f"  {x['lane']}  {text}{held}")
+    for name in sorted({s["feature"] for s in d["stories"]}):
+        mine = [s for s in d["stories"] if s["feature"] == name]
+        out += ["", f"User stories of {name}: {sum(s['state'] == 'accepted' for s in mine)} of {len(mine)} accepted"]
+        out += [f"  open: {s['number']} ({', '.join(s['tickets'])})" for s in mine if s["state"] == "open"]
+        bare = ", ".join(str(s["number"]) for s in mine if s["state"] == "uncovered")
+        out += [f"  uncovered: {bare}"] if bare else []
+    return plain("\n".join(out + ([""] if d["notes"] else []) + d["notes"]))
 
 
 class Parser(argparse.ArgumentParser):
@@ -441,6 +928,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--planning", required=True, help="the folder with LOG.md; for solo work, the product again")
     ap.add_argument("--base", required=True, help="the commit the next slice would start from")
     ap.add_argument("--feature", action="append", default=[], help="only this feature and what it waits for")
+    ap.add_argument("--capacity", help="the most lanes that may run at one time, busy ones included")
+    ap.add_argument("--paths", action="append", default=[], help="FEATURE/NN=PATH,PATH: what a ticket would change")
+    ap.add_argument("--hold", action="append", default=[], help="FEATURE/NN=reason: do not start this ticket")
+    ap.add_argument("--idle", action="append", default=[], help="a lane that is not running, whatever its brief says")
+    ap.add_argument("--lane-paths", action="append", default=[], help="LANE=PATH,PATH: use these, not the brief's")
     ap.add_argument("--json", action="store_true", help="one JSON object instead of the report")
     try:
         o = ap.parse_args(argv)

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,9 @@ class Fixture(unittest.TestCase):
         self.planning.mkdir()
         (self.planning / "LOG.md").write_text("# Log\n")
         self.git("init", "-q", "-b", "main")
+        (self.top / "tools").mkdir()   # a copy inside the hashed folder, so a __pycache__ beside it is seen too
+        for name in ("ticket_graph.py", "brief_check.py"):
+            shutil.copy(find(name), self.top / "tools" / name)
 
     def write(self, name: str, text: str | bytes) -> None:
         path = self.product / name
@@ -89,7 +93,7 @@ class Fixture(unittest.TestCase):
 
     def run_raw(self, *args: str) -> tuple[int, str]:
         before = tree_hash(self.top)
-        r = subprocess.run([sys.executable, str(find("ticket_graph.py")), *args], capture_output=True, env=self.env,
+        r = subprocess.run([sys.executable, str(self.top / "tools/ticket_graph.py"), *args], capture_output=True, env=self.env,
                            cwd=self.top)
         self.assertEqual(before, tree_hash(self.top), "the command wrote something")
         self.assertEqual(r.stderr, b"")
@@ -102,6 +106,30 @@ class Fixture(unittest.TestCase):
         got, out = self.run_tool("--json", *args, base=base)
         self.assertEqual(got, code, out)
         return json.loads(out)
+
+    def log(self, text: str, when: str = "2026-01-02 10:00", name: str = "LOG.md") -> None:
+        path = self.planning / name
+        path.parent.mkdir(exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{when} | coordinator | {text} | planning\n")
+
+    def accept(self, ref: str, tip: str, scope: str = "all", name: str = "S-1", verdict: str = "accepted. Diff read",
+               when: str = "2026-01-02 10:00") -> None:
+        self.log(f"validated {name} ({ref}, {scope}) at {tip[:9]}: {verdict}", when)
+
+    def states(self, *args: str, base: str = "HEAD") -> dict[str, str]:
+        return {t["id"][5:]: t["state"] for t in self.data(*args, base=base)["tickets"]}
+
+    def one(self, name: str, *args: str, base: str = "HEAD") -> dict:
+        return next(t for t in self.data(*args, base=base)["tickets"] if t["id"] == name)
+
+    def diamond(self) -> str:
+        """01 -> {02, 03} -> 04, committed."""
+        self.issue("01-table", ticket("01", "Table"))
+        self.issue("02-page", ticket("02", "Page", "01"))
+        self.issue("03-mail", ticket("03", "Mail", "01"))
+        self.issue("04-report", ticket("04", "Report", "02, 03"))
+        return self.commit("tickets")
 
     def refused(self, *needles: str) -> str:
         self.commit()
@@ -301,6 +329,320 @@ class BadInput(Fixture):
         code, out = self.run_tool("--json", base="nowhere")
         self.assertEqual(code, 2)
         self.assertIn("nowhere", json.loads(out)["error"])
+
+
+class Done(Fixture):
+    """A ticket is done only by an acceptance line that says all, whose commit is in the base."""
+
+    def test_diamond(self):
+        tip = self.diamond()
+        self.assertEqual(self.states(), {"01": "ready", "02": "blocked", "03": "blocked", "04": "blocked"})
+        self.accept("shop/01", tip)
+        self.assertEqual(self.states(), {"01": "done", "02": "ready", "03": "ready", "04": "blocked"})
+        self.accept("shop/02", tip, name="S-2")
+        self.assertEqual(self.states(), {"01": "done", "02": "done", "03": "ready", "04": "blocked"})
+        self.assertIn("shop/03", " ".join(self.one("shop/04")["reasons"]))
+        self.assertNotIn("shop/02", " ".join(self.one("shop/04")["reasons"]))
+        self.accept("shop/03", tip, name="S-3")
+        self.assertEqual(self.states()["04"], "ready")
+
+    def test_evidence_is_a_file_and_line(self):
+        self.accept("shop/01", self.diamond())
+        got = self.one("shop/01")["evidence"]
+        self.assertEqual([(e["where"], e["slice"], e["scope"], e["verdict"]) for e in got],
+                         [("LOG.md:2", "S-1", "all", "accepted")])
+        self.assertIn("LOG.md:2", self.run_tool()[1])
+
+    def test_what_never_counts(self):
+        tip = self.diamond()
+        self.issue("01-table", ticket("01", "Table", boxes="- [x] It works\n- [X] And this\n"))
+        self.log(f"validated S-1 at {tip[:9]}: accepted")                        # an old line, no reference
+        self.log(f"e S-1 (shop/01, all) DONE at {tip[:9]}: all accepted")        # a lane's own close
+        self.log(f"DONE lane=e slice=S-1 (shop/01, all) tip={tip[:9]}")
+        self.assertEqual(self.states()["01"], "ready")
+        self.assertEqual(self.one("shop/01")["criteria"], {"total": 2, "ticked": 2})
+
+    def test_part_is_not_done(self):
+        tip = self.diamond()
+        self.accept("shop/01", tip, "part")
+        self.assertEqual(self.states()["01"], "ready")
+        self.assertEqual(self.states()["02"], "blocked")
+        self.assertIn("in part", " ".join(self.one("shop/01")["notes"]))
+        self.accept("shop/01", tip, "all", "S-2")
+        self.assertEqual(self.states()["02"], "ready")
+        self.accept("shop/01", tip, "part", "S-3")
+        self.assertEqual(self.states()["02"], "blocked")
+
+    def test_sent_back_later_and_accepted_again(self):
+        tip = self.diamond()
+        self.accept("shop/01", tip)
+        self.accept("shop/01", tip, verdict="sent back: a test is missing")
+        self.assertEqual(self.states()["01"], "ready")
+        self.assertEqual(self.states()["02"], "blocked")
+        self.assertIn("sent back", " ".join(self.one("shop/01")["notes"]))
+        self.accept("shop/01", tip, name="S-1R1", verdict="accepted, not merged")
+        self.assertEqual(self.states()["02"], "ready")
+
+    def test_a_verdict_it_cannot_read_is_told_and_does_not_count(self):
+        tip = self.diamond()
+        for n, line in enumerate((f"validated S-1 (shop/01, all) at {tip[:9]}: both items accepted",
+                                  f"validated S-1 (shop/01, all) at {tip[:9]}: accepted pending its review",
+                                  f"validated S-1 (shop/01, most) at {tip[:9]}: accepted",
+                                  "validated S-1 (shop/01, all) at the tip: accepted",
+                                  f"not validated S-1 (shop/01, all) at {tip[:9]}: accepted",
+                                  f"validated S-1 (shop/01, all) and S-2 (shop/02, all) at {tip[:9]}: accepted")):
+            with self.subTest(line=line):
+                self.accept("shop/01", tip)
+                self.log(line)
+                self.assertEqual(self.states()["01"], "unknown")
+                self.assertIn(f"LOG.md:{2 * n + 3}", " ".join(self.one("shop/01")["reasons"]))
+
+    def test_accepted_but_not_in_the_base(self):
+        base = self.diamond()
+        self.git("switch", "-q", "-c", "lane")
+        tip = self.commit("the table")
+        self.accept("shop/01", tip)
+        self.assertEqual(self.states(base=base),
+                         {"01": "accepted-not-in-base", "02": "blocked", "03": "blocked", "04": "blocked"})
+        for name in ("shop/01", "shop/02"):
+            self.assertEqual(self.one(name, base=base)["base_that_works"], tip)
+        self.assertIn(tip[:12], self.run_tool(base=base)[1])
+        self.assertEqual(self.states(base=tip)["02"], "ready")
+        self.git("switch", "-q", "main")
+        moved = self.commit("something else")
+        self.assertIsNone(self.one("shop/02", base=moved)["base_that_works"])
+        self.assertIn("join", " ".join(self.one("shop/02", base=moved)["reasons"]).lower())
+
+    def test_every_accepted_slice_must_be_in_the_base(self):
+        base = self.diamond()
+        self.git("switch", "-q", "-c", "lane")
+        first = self.commit("first half")
+        self.git("switch", "-q", "main")
+        self.accept("shop/01", first, "part", "S-1")
+        self.assertEqual(self.states()["01"], "blocked")
+        self.accept("shop/01", base, "all", "S-2")
+        self.assertEqual(self.states()["01"], "accepted-not-in-base")
+        self.accept("shop/01", base, "part", "S-1")   # the first slice again, at an amended commit
+        self.accept("shop/01", base, "all", "S-2")
+        self.assertEqual(self.states()["01"], "done")
+
+    def test_a_commit_the_product_does_not_have(self):
+        self.diamond()
+        self.accept("shop/01", "0123456789abcdef")
+        got = self.one("shop/01")
+        self.assertEqual((got["state"], got["base_that_works"]), ("accepted-not-in-base", None))
+        self.assertIn("012345678 is not a commit in the product", " ".join(got["reasons"]))
+
+    def test_lines_moved_to_the_archive_still_count(self):
+        tip = self.diamond()
+        self.log(f"validated S-1 (shop/01, all) at {tip[:9]}: accepted", name="archive/LOG-2026-01.md")
+        self.assertEqual(self.one("shop/01")["evidence"][0]["where"], "archive/LOG-2026-01.md:1")
+        self.assertEqual(self.states()["02"], "ready")
+        self.accept("shop/01", tip, verdict="sent back: it broke")
+        self.assertEqual(self.states()["02"], "blocked")
+
+    def test_a_line_that_names_no_ticket_is_told(self):
+        self.accept("shop/09", self.diamond())
+        self.assertIn("LOG.md:2", " ".join(self.data()["notes"]))
+
+
+class Stale(Fixture):
+    SPEC = "# Shop\n\n## User Stories\n\n1. As a buyer, I see it\n"
+
+    def setUp(self):
+        super().setUp()
+        self.write(".scratch/shop/spec.md", self.SPEC)
+        self.accept("shop/01", self.diamond())
+
+    def stale(self, name: str = "shop/01") -> str:
+        return " ".join(n for n in self.one(name)["notes"] if "stale" in n or "cannot tell" in n)
+
+    def test_nothing_changed(self):
+        self.issue("01-table", ticket("01", "Table", boxes="- [x] It works\n") + "\n## Comments\n\nDone.\n")
+        self.commit("tick the box", when="2026-01-03 09:00")
+        self.assertEqual(self.stale(), "")
+
+    def test_criteria_changed_after_the_acceptance(self):
+        self.issue("01-table", ticket("01", "Table", boxes="- [ ] It works offline\n"))
+        self.assertIn("criteria", self.stale())
+        self.commit("more", when="2026-01-03 09:00")
+        self.assertIn("criteria", self.stale())
+        self.assertEqual(self.states()["01"], "done")
+        self.assertIn("shop/01", self.stale("shop/02"))
+
+    def test_spec_changed_after_the_acceptance(self):
+        self.write(".scratch/shop/spec.md", self.SPEC + "2. As a buyer, I pay\n")
+        self.commit("more", when="2026-01-03 09:00")
+        self.assertIn("spec.md", self.stale())
+        self.accept("shop/01", self.git("rev-parse", "HEAD"), when="2026-01-03 10:00")
+        self.assertEqual(self.stale(), "")
+
+    def test_no_history_to_compare_with(self):
+        self.git("rm", "-q", "-r", "--cached", ".scratch")
+        self.git("commit", "-q", "--amend", "-m", "without the tickets")
+        (self.planning / "LOG.md").write_text("# Log\n")
+        self.accept("shop/01", self.git("rev-parse", "HEAD"))
+        self.assertIn("cannot tell", self.stale())
+        self.assertIn("not in the base", " ".join(self.one("shop/02")["notes"]))
+
+
+class Eligible(Fixture):
+    def setUp(self):
+        super().setUp()
+        for name in ("src/page.py", "src/mail/send.py", "src/mail/text.py", "docs/guide.md"):
+            self.write(name, "x\n")
+        self.tip = self.diamond()
+        self.accept("shop/01", self.tip)
+
+    def picks(self, *args: str) -> list[str]:
+        return self.data(*args)["recommended"]
+
+    def why(self, name: str, *args: str) -> str:
+        return " ".join(e["reason"] for e in self.data(*args)["not_recommended"] if e["id"] == name)
+
+    def lanes(self, **briefs: str) -> None:
+        folder = self.planning / "lanes"
+        for name, text in briefs.items():
+            (folder / name).mkdir(parents=True, exist_ok=True)
+            (folder / name / "BRIEF.md").write_text(text)
+        rows = [f"{n}  dev:lane-{n}  claude  mid  medium  lanes/{n}/BRIEF.md  ../wt" for n in (*briefs, "z")]
+        (folder / "lanes.conf").write_text("# lanes\n" + "\n".join(rows) + "\n")
+
+    def brief(self, lane: str, paths: str, issue: str = "none", name: str = "S-7") -> str:
+        return (f"**Brief 09:00 2026-01-03 for lane {lane}: slice {name}**\n\n- Where: branch b. Owned paths: {paths} "
+                f"Temp folder $LANE_ROOT/{lane}. Not `docs/guide.md`.\n- Issue: {issue}\n")
+
+    PATHS = ("--paths", "shop/02=src/page.py", "--paths", "shop/03=src/mail")
+
+    def test_two_tickets_that_share_no_path(self):
+        self.assertEqual(self.picks("--capacity", "3", *self.PATHS), ["shop/02", "shop/03"])
+
+    def test_a_shared_path_keeps_them_apart(self):
+        args = ("--capacity", "3", "--paths", "shop/02=src/page.py,src/mail/send.py", "--paths", "shop/03=./src/mail/")
+        self.assertEqual(self.picks(*args), ["shop/02"])
+        self.assertIn("src/mail/send.py", self.why("shop/03", *args))
+        args = ("--capacity", "3", "--paths", "shop/02=src/mail/*.py", "--paths", "shop/03=src/mail/text.py")
+        self.assertEqual(self.picks(*args), ["shop/02"])
+
+    def test_names_that_only_start_the_same_do_not_overlap(self):
+        self.assertEqual(self.picks("--capacity", "2", "--paths", "shop/02=src/mail", "--paths", "shop/03=src/mailer"),
+                         ["shop/02", "shop/03"])
+
+    def test_no_paths_means_never_beside_another(self):
+        self.assertEqual(self.picks("--capacity", "3"), ["shop/02"])
+        self.assertIn("paths not stated", self.why("shop/03", "--capacity", "3"))
+        args = ("--capacity", "3", "--paths", "shop/03=src/mail")
+        self.assertEqual(self.picks(*args), ["shop/03"])
+        self.assertIn("paths not stated", self.why("shop/02", *args))
+
+    def test_capacity(self):
+        got = self.data(*self.PATHS)
+        self.assertEqual((got["recommended"], got["capacity"]), ([], None))
+        self.assertIn("--capacity", self.run_tool(*self.PATHS)[1])
+        self.assertEqual(self.picks("--capacity", "1", *self.PATHS), ["shop/02"])
+        self.assertIn("no free lane", self.why("shop/03", "--capacity", "1", *self.PATHS))
+
+    def test_a_running_lane_holds_its_ticket_its_paths_and_its_place(self):
+        self.lanes(a=self.brief("a", "`src/mail/send.py`, `new.py`.", "shop/02"))
+        self.assertEqual(self.states()["02"], "active")
+        self.assertIn("lanes/a/BRIEF.md", " ".join(self.one("shop/02")["reasons"]))
+        self.assertIn("lane a", self.why("shop/03", "--capacity", "3", *self.PATHS))
+        self.assertEqual(self.picks("--capacity", "2", "--paths", "shop/03=docs/guide.md"), ["shop/03"])
+        self.assertEqual(self.picks("--capacity", "1", "--paths", "shop/03=docs/guide.md"), [])
+
+    def test_a_short_file_name_in_a_brief_is_found_in_the_base(self):
+        self.lanes(a=self.brief("a", "`text.py` and its tests."))
+        self.assertEqual(self.data()["lanes"][0]["paths"], ["src/mail/text.py"])
+        self.assertIn("src/mail/text.py", self.why("shop/03", "--capacity", "3", *self.PATHS))
+
+    def test_a_lane_whose_paths_cannot_be_read(self):
+        self.lanes(a=self.brief("a", "the mail module."))
+        self.assertEqual(self.picks("--capacity", "3", *self.PATHS), [])
+        self.assertIn("lane a", self.why("shop/02", "--capacity", "3", *self.PATHS))
+        self.assertEqual(self.picks("--capacity", "3", "--lane-paths", "a=src/mail", *self.PATHS), ["shop/02"])
+        self.assertEqual(self.picks("--capacity", "3", "--idle", "a", *self.PATHS), ["shop/02", "shop/03"])
+
+    def test_a_lane_is_free_once_its_slice_is_accepted(self):
+        self.lanes(a="# Result: S-7\n\nDone.\n\n---\n" + self.brief("a", "`src/page.py`.", "shop/02"))
+        self.log(f"validated S-7 at {self.tip[:9]}: accepted", when="2026-01-03 08:00")   # before this brief
+        self.assertEqual(self.states()["02"], "active")
+        self.log(f"validated a S-7 at {self.tip[:9]} (DONE 11:00): sent back: no test", when="2026-01-03 11:00")
+        self.assertEqual(self.states()["02"], "active")
+        self.log(f"validated a S-7 at {self.tip[:9]} (DONE 12:00): accepted", when="2026-01-03 12:00")
+        self.assertEqual(self.states()["02"], "ready")
+        self.assertEqual(self.picks("--capacity", "1", *self.PATHS), ["shop/02"])
+
+    def test_accepted_work_outside_the_base_keeps_its_paths(self):
+        self.lanes(a=self.brief("a", "`src/page.py`."))
+        self.git("switch", "-q", "-c", "lane")
+        tip = self.commit("page")
+        self.git("switch", "-q", "main")
+        self.log(f"validated S-7 at {tip[:9]}: accepted, not merged", when="2026-01-03 12:00")
+        self.assertIn("lane a", self.why("shop/02", "--capacity", "1", *self.PATHS))
+        self.assertEqual(self.picks("--capacity", "1", *self.PATHS), ["shop/03"])
+
+    def test_holds_and_labels(self):
+        self.issue("03-mail", ticket("03", "Mail", "01", status="needs-info"))
+        self.commit()
+        self.assertEqual(self.states("--hold", "shop/02=owner looks first")["02"], "held")
+        self.assertIn("owner looks first", self.run_tool("--hold", "shop/02=owner looks first")[1])
+        self.assertEqual(self.states()["03"], "not-ready")
+        self.issue("03-mail", ticket("03", "Mail", "01", status="wontfix"))
+        self.commit()
+        self.assertIn("will not be built", " ".join(self.one("shop/04")["reasons"]))
+
+    def test_a_ticket_that_differs_from_the_base(self):
+        self.issue("02-page", ticket("02", "Page", "01", boxes="- [ ] Another\n"))
+        self.assertIn("differs from the copy in the base", " ".join(self.one("shop/02")["notes"]))
+
+    def test_arguments_it_cannot_use(self):
+        for args, needle in ((("--paths", "shop/09=src"), "shop/09"), (("--paths", "shop/02"), "="),
+                             (("--paths", "shop/02=/etc/x"), "/etc/x"), (("--paths", "shop/02=../x"), "../x"),
+                             (("--capacity", "0"), "--capacity"), (("--capacity", "many"), "--capacity"),
+                             (("--hold", "shop/02="), "reason"), (("--idle", "q"), "lane q")):
+            with self.subTest(args=args):
+                code, out = self.run_tool(*args)
+                self.assertEqual(code, 2, out)
+                self.assertIn(needle, out)
+
+    def test_same_input_same_bytes(self):
+        self.lanes(a=self.brief("a", "`docs/guide.md`."), b=self.brief("b", "`src/page.py`.", name="S-8"))
+        for args in (("--capacity", "4", *self.PATHS), ("--capacity", "4", *self.PATHS, "--json")):
+            self.assertEqual(self.run_tool(*args), self.run_tool(*args))
+
+
+class Stories(Fixture):
+    def stories(self) -> dict[int, tuple[str, list[str]]]:
+        return {s["number"]: (s["state"], s["tickets"]) for s in self.data()["stories"]}
+
+    def test_stories_and_their_tickets(self):
+        self.write(".scratch/shop/spec.md",
+                   "# Shop\n\n## User Stories\n\n1. One\n2. Two\n3. Three\n4. Four\n\n## Notes\n\n9. No\n")
+        self.issue("01-a", ticket("01", "A", covers="1, 2"))
+        self.issue("02-b", ticket("02", "B", covers="stories 2-3"))
+        self.issue("03-c", ticket("03", "C"))
+        self.accept("shop/01", self.commit())
+        self.assertEqual(self.stories(), {1: ("accepted", ["shop/01"]), 2: ("open", ["shop/01", "shop/02"]),
+                                          3: ("open", ["shop/02"]), 4: ("uncovered", [])})
+        self.assertIn("not traced", " ".join(self.one("shop/03")["notes"]))
+        out = self.run_tool()[1]
+        self.assertIn("uncovered: 4", out)
+
+    def test_covers_that_does_not_fit_the_spec(self):
+        self.write(".scratch/shop/spec.md", "# Shop\n\n## User Stories\n\n1. One\n")
+        self.issue("01-a", ticket("01", "A", covers="1, 8"))
+        self.issue("02-b", ticket("02", "B", covers="the first one"))
+        self.commit()
+        self.assertIn("story 8", " ".join(self.one("shop/01")["notes"]))
+        self.assertIn("not traced", " ".join(self.one("shop/02")["notes"]))
+
+    def test_a_spec_without_numbered_stories(self):
+        self.issue("01-a", ticket("01", "A", covers="1"))
+        self.commit()
+        self.assertIn("no spec.md", " ".join(self.data()["notes"]))
+        self.write(".scratch/shop/spec.md", "# Shop\n\n## User Stories\n\n1. One\n1. Two\n")
+        self.assertIn("more than once", " ".join(self.data()["notes"]))
+        self.assertEqual(self.stories(), {})
 
 
 if __name__ == "__main__":
