@@ -11,17 +11,27 @@ The register is `decisions/register.jsonl`, one line per id, edited in place by 
 The kind sets the owner. `scope`, `product-rule`, `safety`, `release`, `schema` go to the owner. `wording`, `process`, `test-only` you decide yourself; they are recorded as "owner may reverse". `safety`, `schema` and `release` never default: their default is `hold`.
 
 ## Ask well
-A fast "as recommended" is only safe when the question lists what it assumes. Every ask has all six parts:
+A fast "as recommended" is only safe when the question lists what it assumes. An ask to the owner has all of these parts:
+
+- the recommendation and at least one alternative, each option starting with its letter;
+- a pro and a con for every option, starting with the same letter;
+- the impact on the product and the impact on the development timeline;
+- what the recommendation assumes, an answer-by time and what blocks.
 
 ```
 python3 tools/decisions.py add --kind scope \
   --title "Ship the export button in 1.1 or 1.2" \
-  --rec "1.2: the export format is not settled" \
+  --rec "B: 1.2, because the export format is not settled" \
   --option "A: 1.1 with CSV only" --option "B: 1.2 with CSV and JSON" \
-  --impact "Component: export page. Product: none. Timeline: 1.1 stays on date" \
+  --pro "A: people get export now" --con "A: JSON users wait for a later release" \
+  --pro "B: one export page, finished" --con "B: nothing new ships in 1.1" \
+  --product-impact "The export page only; nothing else changes for users" \
+  --timeline-impact "A: 1.1 stays on date. B: lane b has no export work for a week" \
   --assumes "No customer has asked for export in 1.1" \
   --answer-by "2026-12-22 18:00" --blocks "lane b"
 ```
+
+`add` refuses an owner ask that lacks a part, exits 2, names each missing part with the flag that adds it, and stores nothing. `validate` lists open asks recorded before this rule with the same words. A call you decide yourself, or one recorded with `--decided`, needs none of this. `--decided-at` must not be later than the clock: read the time with `TZ=$KIT_TZ date` and give that.
 
 Then keep working on everything that does not depend on it. Never open a blocking dialog.
 

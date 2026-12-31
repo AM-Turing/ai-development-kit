@@ -92,6 +92,12 @@ class CtxBudget(unittest.TestCase):
         self.assertIn("old event", (self.d / "archive" / "LOG-2026-10.md").read_text())
 
 
+# An owner ask carries two options, a pro and a con for each, and both impacts; PARTS is the shortest valid set.
+PARTS = ("--option", "A: yes", "--option", "B: no", "--pro", "A: p", "--con", "A: c", "--pro", "B: p", "--con", "B: c",
+         "--product-impact", "none", "--timeline-impact", "none")
+NO_OPTIONS = PARTS[4:]
+
+
 class Decisions(unittest.TestCase):
     def setUp(self):
         self.d = pathlib.Path(tempfile.mkdtemp())
@@ -105,7 +111,7 @@ class Decisions(unittest.TestCase):
 
     def test_kind_sets_owner_and_coordinator_calls_are_decided(self):
         self.dec("--now", "2026-12-21 10:00", "add", "--title", "rename a heading", "--kind", "wording", "--rec", "use Setup")
-        self.dec("--now", "2026-12-21 10:00", "add", "--title", "ship X in 1.1", "--kind", "scope", "--rec", "yes")
+        self.dec("--now", "2026-12-21 10:00", "add", "--title", "ship X in 1.1", "--kind", "scope", "--rec", "yes", *PARTS)
         a, b = self.rows()
         self.assertEqual((a["owner"], a["status"]), ("coordinator", "decided"))
         self.assertEqual((b["owner"], b["status"]), ("operator", "open"))
@@ -118,9 +124,9 @@ class Decisions(unittest.TestCase):
 
     def test_expire_applies_default_but_never_hold(self):
         self.dec("--now", "2026-12-20 10:00", "add", "--title", "scope", "--kind", "scope", "--rec", "B",
-                 "--answer-by", "2026-12-20 18:00")
+                 "--answer-by", "2026-12-20 18:00", *PARTS)
         self.dec("--now", "2026-12-20 10:00", "add", "--title", "schema change", "--kind", "schema", "--rec", "add col",
-                 "--answer-by", "2026-12-20 18:00")
+                 "--answer-by", "2026-12-20 18:00", *PARTS)
         rc, out = self.dec("--now", "2026-12-21 09:00", "expire")
         a, b = self.rows()
         self.assertEqual(a["status"], "expired-default")
@@ -129,8 +135,8 @@ class Decisions(unittest.TestCase):
 
     def test_reply_by_id_and_letter(self):
         self.dec("--now", "2026-12-21 10:00", "add", "--title", "pick", "--kind", "scope", "--rec", "A",
-                 "--option", "A: keep", "--option", "B: drop")
-        self.dec("--now", "2026-12-21 10:00", "add", "--title", "pick2", "--kind", "scope", "--rec", "go")
+                 "--option", "A: keep", "--option", "B: drop", *NO_OPTIONS)
+        self.dec("--now", "2026-12-21 10:00", "add", "--title", "pick2", "--kind", "scope", "--rec", "go", *PARTS)
         self.dec("--now", "2026-12-21 11:00", "reply", "1 B, 2 rec")
         a, b = self.rows()
         self.assertEqual(a["decision"], "B: drop")
@@ -153,7 +159,7 @@ class Decisions(unittest.TestCase):
         self.assertIn("Source: governance 12", (self.d / "decisions" / "D-002.md").read_text())
 
     def test_validate_and_sweep(self):
-        self.dec("--now", "2026-12-10 10:00", "add", "--title", "old ask", "--kind", "scope", "--rec", "x")
+        self.dec("--now", "2026-12-10 10:00", "add", "--title", "old ask", "--kind", "scope", "--rec", "x", *PARTS)
         rc, _ = self.dec("validate")
         self.assertEqual(rc, 0)
         rc, out = self.dec("--now", "2026-12-21 10:00", "sweep")
@@ -162,8 +168,8 @@ class Decisions(unittest.TestCase):
 
     def test_digest_lists_hold_items_first(self):
         self.dec("--now", "2026-12-21 08:00", "add", "--title", "scope q", "--kind", "scope", "--rec", "x",
-                 "--assumes", "cloud models stay out of scope")
-        self.dec("--now", "2026-12-21 09:00", "add", "--title", "release q", "--kind", "release", "--rec", "y")
+                 "--assumes", "cloud models stay out of scope", *PARTS)
+        self.dec("--now", "2026-12-21 09:00", "add", "--title", "release q", "--kind", "release", "--rec", "y", *PARTS)
         rc, out = self.dec("--now", "2026-12-21 18:00", "digest")
         self.assertLess(out.index("release q"), out.index("scope q"))
         self.assertIn("cloud models stay out of scope", out)

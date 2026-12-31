@@ -7,10 +7,16 @@ answered, and 16 of 24 amendments came within a day because a fast "as recommend
 assumption. This register fixes all three: every ask has a status, a deadline, a default, and a
 "not asked here" list of what the recommendation already assumes.
 
+The owner's standard: an owner ask also carries the recommendation and at least one
+alternative, a pro and a con for each option, and its impact on the product and on the development
+timeline. add refuses an owner ask that lacks any of these (exit 2), and validate flags an open one.
+Calls the coordinator makes itself, and decisions recorded with --decided, are exempt.
+
 Register: decisions/register.jsonl (tools read it). Detail: decisions/D-NNN.md (people read it).
 
 Subcommands
-  add      --title T --kind K --rec R [--option O ...] [--assumes A ...] [--impact I]
+  add      --title T --kind K --rec R [--option "A: ..." ...] [--pro "A: ..." ...] [--con "A: ..." ...]
+           [--product-impact TEXT] [--timeline-impact TEXT] [--assumes A ...] [--impact I]
            [--answer-by "YYYY-MM-DD HH:MM"] [--default recommended|hold|TEXT] [--blocks B ...]
            [--decided TEXT --decided-at DATE --decided-by WHO --source OLD_ID]
            (--decided records a decision already made, e.g. when moving an existing project's
@@ -109,17 +115,62 @@ def owner_for(kind) -> str:
     sys.exit(f"unknown kind '{kind}'. Use one of: {', '.join(sorted(KINDS_OPERATOR | KINDS_COORDINATOR))}")
 
 
+LETTER = re.compile(r"^\s*([A-Za-z])\s*[:.)]\s*")
+
+
+def letter_of(text) -> str | None:
+    m = LETTER.match(text or "")
+    return m.group(1).upper() if m else None
+
+
+def for_option(items, letter) -> list:
+    """The pros or cons written for one option ("A: ..."), without the letter."""
+    return [LETTER.sub("", t, count=1) for t in items or [] if letter_of(t) == letter]
+
+
+def missing_parts(x) -> list:
+    """What an owner ask still lacks under the owner's standard, in plain words with the flag to add it."""
+    gaps, options = [], x.get("options") or []
+    if len(options) < 2:
+        gaps.append("list at least two options, the recommendation and an alternative (--option 'A: ...' --option 'B: ...')")
+    for op in options:
+        letter = letter_of(op)
+        if not letter:
+            gaps.append(f"start each option with its letter, as in 'A: ...' (not: {op[:40]})")
+            continue
+        for kind in ("pro", "con"):
+            if not for_option(x.get(kind + "s"), letter):
+                gaps.append(f"add a {kind} for option {letter} (--{kind} '{letter}: ...')")
+    if not (x.get("product_impact") or "").strip():
+        gaps.append("state the impact on the product (--product-impact)")
+    if not (x.get("timeline_impact") or "").strip():
+        gaps.append("state the impact on the development timeline (--timeline-impact)")
+    return gaps
+
+
+def options_text(x) -> str:
+    lines = []
+    for op in x.get("options") or []:
+        lines.append(f"- {op}")
+        letter = letter_of(op)
+        lines += [f"  - Pro: {t}" for t in for_option(x.get("pros"), letter)]
+        lines += [f"  - Con: {t}" for t in for_option(x.get("cons"), letter)]
+    return "\n".join(lines) or "- (none listed)"
+
+
 def detail_text(x) -> str:
-    opts = "\n".join(f"- {o}" for o in x["options"]) or "- (none listed)"
-    assumes = "\n".join(f"- {a}" for a in x["assumes"]) or "- (nothing listed: ask what this assumes before a fast yes)"
+    opts = options_text(x)
+    assumes = "\n".join(f"- {a}" for a in x.get("assumes") or []) or "- (nothing listed: ask what this assumes before a fast yes)"
     return (f"# {x['id']}: {x['title']}\n\n"
             f"kind: {x['kind']}    owner: {x['owner']}\n"
             f"asked: {x['asked_at']}    answer by: {x['answer_by'] or 'n/a'}\n"
             f"if no answer: {x['default_if_no_answer']}\n"
-            f"blocks: {', '.join(x['blocks']) or 'nothing else waits'}\n\n"
+            f"blocks: {', '.join(x.get('blocks') or []) or 'nothing else waits'}\n\n"
             f"## Recommended\n{x['recommendation']}\n\n## Options\n{opts}\n\n"
-            f"## Impact\n{x['impact'] or '(not stated)'}\n\n"
-            f"## Not asked here (so a fast answer is safe)\n{assumes}\n\n"
+            f"## Impact on the product\n{x.get('product_impact') or '(not stated)'}\n\n"
+            f"## Impact on the development timeline\n{x.get('timeline_impact') or '(not stated)'}\n\n"
+            + (f"## Other impact\n{x['impact']}\n\n" if x.get("impact") else "")
+            + f"## Not asked here (so a fast answer is safe)\n{assumes}\n\n"
             f"## Answer\n{x['decision'] or '(open)'}\n"
             + (f"\nSource: {x['source']}\n" if x.get("source") else ""))
 
@@ -138,6 +189,8 @@ def cmd_add(o, reg):
     x = {"id": next_id(reg), "title": o.title, "status": "open" if owner == "operator" else "decided",
          "owner": owner, "kind": o.kind, "asked_at": ts(asked), "answer_by": answer_by,
          "default_if_no_answer": default, "recommendation": o.rec, "options": o.option or [],
+         "pros": o.pro or [], "cons": o.con or [], "product_impact": o.product_impact,
+         "timeline_impact": o.timeline_impact,
          "assumes": o.assumes or [], "impact": o.impact, "decided_at": None, "decision": None,
          "decided_by": None, "blocks": o.blocks or [], "supersedes": [], "superseded_by": [],
          "detail": f"{o.detail_ref}/{next_id(reg)}.md"}
@@ -145,10 +198,17 @@ def cmd_add(o, reg):
         x.update(decided_at=ts(asked), decision=o.rec, decided_by="coordinator (operator may reverse)")
     if o.decided:  # a decision already made elsewhere, recorded so the register lists what is in force
         when = now_local(o.decided_at if len(o.decided_at or "") > 10 else f"{o.decided_at} 12:00") if o.decided_at else asked
+        if when > asked:  # a guessed stamp; read the clock (TZ=$KIT_TZ date) and give that
+            print(f"--decided-at {ts(when)} is ahead of the clock ({ts(asked)}). Give the time it was decided.", file=sys.stderr)
+            return 2
         x.update(status="decided", answer_by=None, asked_at=ts(when), decided_at=ts(when),
                  decision=o.decided, decided_by=o.decided_by)
     if o.source:
         x["source"] = o.source
+    gaps = missing_parts(x) if x["status"] == "open" else []
+    if gaps:
+        print("This ask is not ready for the owner. Add:\n" + "\n".join(f"- {g}" for g in gaps), file=sys.stderr)
+        return 2
     reg.append(x)
     Path(o.dir).mkdir(parents=True, exist_ok=True)
     (Path(o.dir) / f"{x['id']}.md").write_text(detail_text(x), encoding="utf-8")
@@ -180,7 +240,7 @@ def cmd_reply(o, reg):
         ans = m.group(2)
         letter = re.fullmatch(r"[A-Za-z]", ans)
         if letter:
-            hit = [op for op in x["options"] if op.upper().startswith(ans.upper() + ":")
+            hit = [op for op in x.get("options") or [] if op.upper().startswith(ans.upper() + ":")
                    or op.upper().startswith(ans.upper() + ".") or op.upper().startswith(ans.upper() + " ")]
             ans = hit[0] if hit else f"option {ans.upper()}"
         apply_answer(x, ans, o.by, when)
@@ -225,11 +285,16 @@ def cmd_digest(o, reg):
     for x in hold_first:
         print(f"  {x['id']} {x['title']}")
         print(f"      recommend: {x['recommendation'] or ''}")
-        for op in x["options"]:
+        for op in x.get("options") or []:
             print(f"      option: {op}")
-        print(f"      assumes: {'; '.join(x['assumes']) or 'NOT LISTED: ask what this assumes'}")
+            for kind in ("pro", "con"):
+                for t in for_option(x.get(kind + "s"), letter_of(op)):
+                    print(f"        {kind}: {t}")
+        print(f"      product: {x.get('product_impact') or 'NOT STATED'}")
+        print(f"      timeline: {x.get('timeline_impact') or 'NOT STATED'}")
+        print(f"      assumes: {'; '.join(x.get('assumes') or []) or 'NOT LISTED: ask what this assumes'}")
         print(f"      if no answer by {x['answer_by']}: {x['default_if_no_answer']}"
-              f"   blocks: {', '.join(x['blocks']) or 'nothing'}   age {age(x, now)}")
+              f"   blocks: {', '.join(x.get('blocks') or []) or 'nothing'}   age {age(x, now)}")
     expired = [x for x in reg if x["status"] == "expired-default" and (x["decided_at"] or "").startswith(day)]
     if expired:
         print("\nDefaults applied today (reversible):")
@@ -282,6 +347,7 @@ def problems(reg) -> list:
                 errs.append(f"{x['id']}: operator ask with no answer_by")
             if not x.get("default_if_no_answer"):
                 errs.append(f"{x['id']}: operator ask with no default")
+            errs += [f"{x['id']}: {gap}" for gap in missing_parts(x)]
         if x.get("kind") in NEVER_DEFAULT and x.get("default_if_no_answer") != "hold":
             errs.append(f"{x['id']}: kind {x['kind']} must default to hold")
         if x.get("status") in ("decided", "expired-default") and not x.get("decision"):
@@ -307,9 +373,13 @@ def build_parser():
     a.add_argument("--title", required=True)
     a.add_argument("--kind", required=True)
     a.add_argument("--rec", required=True, help="the recommendation, one sentence")
-    a.add_argument("--option", action="append")
+    a.add_argument("--option", action="append", help="one option, starting with its letter: 'A: ...'")
+    a.add_argument("--pro", action="append", help="a pro of one option, starting with its letter: 'A: ...'")
+    a.add_argument("--con", action="append", help="a con of one option, starting with its letter: 'A: ...'")
+    a.add_argument("--product-impact", help="what changes for the product and its users under each option")
+    a.add_argument("--timeline-impact", help="what each option does to the development timeline: lanes, slices, dates")
     a.add_argument("--assumes", action="append", help="something the recommendation already assumes")
-    a.add_argument("--impact")
+    a.add_argument("--impact", help="any other impact (older asks used this alone)")
     a.add_argument("--answer-by")
     a.add_argument("--default")
     a.add_argument("--blocks", action="append")
@@ -377,7 +447,7 @@ def main(argv=None) -> int:
     reg = load(o.register)
     fn = globals()["cmd_" + o.cmd]
     rc = fn(o, reg) or 0
-    if o.cmd in ("add", "answer", "reply", "withdraw", "supersede", "expire"):
+    if rc == 0 and o.cmd in ("add", "answer", "reply", "withdraw", "supersede", "expire"):
         save(o.register, reg)
     return rc
 

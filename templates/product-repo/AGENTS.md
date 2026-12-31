@@ -89,7 +89,7 @@ Only blockers hold a slice. A finding a later planned slice will fix is not a bl
 
 ## Asking the owner
 
-Ask in text, never with a blocking dialog, and keep doing work that does not depend on the answer. Record the question with `tools/decisions.py add`: recommendation, options, impact, what the recommendation assumes, a deadline and what happens with no answer.
+Ask in text, never with a blocking dialog, and keep doing work that does not depend on the answer. Record the question with `tools/decisions.py add`: the recommendation and at least one alternative, a pro and a con for each option, the impact on the product and on the development timeline, what the recommendation assumes, a deadline and what happens with no answer. `add` refuses an ask that lacks one of these.
 
 You may decide wording, process and test-only questions yourself; they are recorded as "owner may reverse". Scope, product rules, safety, schema and release always go to the owner.
 

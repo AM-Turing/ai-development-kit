@@ -39,7 +39,7 @@ When independent review is required, use `requesting-code-review` to prepare the
 Stop at about 80 tool calls or about 140k context, at a point where tests pass, and write `docs/templates/early-stop.md` at the top of the brief. A second repair round requires new evidence and a chosen fallback. Before a third, stop the repair and send the owner a decision.
 
 ## 8. Decisions
-Do not ask and wait. Record each question with `tools/decisions.py add` (recommendation, options, what it assumes, default) and keep working on everything that does not depend on it.
+Do not ask and wait. Record each question with `tools/decisions.py add` (recommendation, at least one alternative, a pro and a con for each option, impact on the product and on the timeline, what it assumes, default) and keep working on everything that does not depend on it.
 
 ## 9. Close
 1. Commit. Tree clean.

@@ -158,7 +158,13 @@ Record each decision from B1 that would be expensive to change:
 
 ```bash
 python3 tools/decisions.py add --kind product-rule --title "Money stored as integer cents" \
-  --rec "Integer cents everywhere" --assumes "Single currency in 1.0"
+  --rec "A: integer cents everywhere" \
+  --option "A: integer cents everywhere" --option "B: decimal strings" \
+  --pro "A: no rounding errors in sums" --con "A: every screen converts for display" \
+  --pro "B: values read as written" --con "B: sums need a decimal library" \
+  --product-impact "Prices, totals and exports all use one number format" \
+  --timeline-impact "A: no extra work. B: one extra week for the library" \
+  --assumes "Single currency in 1.0"
 python3 tools/decisions.py answer 1 rec
 ```
 
