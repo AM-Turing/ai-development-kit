@@ -12,6 +12,8 @@ figures[{caption,alt,phone,desktop,outlines[{change,left,top,width,height}]}]}],
 bands[{heading,alt,paragraphs[],items[],questions[{id,paragraphs[]}]}], footer.
 Every string is escaped; only <strong>, <em> and <code> (no attributes) pass through.
 Picture paths are relative to the spec file. Outlines are in percent of the picture.
+A section's figures captioned "Before ..." and "After ..." must not hold the same bytes (phone against phone,
+desktop against desktop); the spec is refused and names the change and both files.
 A bad spec exits 2 with one line naming the field.
 """
 from __future__ import annotations
@@ -110,6 +112,28 @@ def pct(v: float) -> str:
     return f"{v:g}%"
 
 
+def check_before_after(sections: list, base: Path) -> None:
+    """A figure whose caption starts with Before and one that starts with After, in one section (one change),
+    must not hold the same bytes, phone against phone and desktop against desktop."""
+    for si, sec in enumerate(sections):
+        figs = list_of(sec, "figures", f"sections[{si}].")
+        for kind in ("phone", "desktop"):
+            seen: dict[str, tuple[str, str]] = {}  # "before" or "after" -> (picture name, field path)
+            for fi, fig in enumerate(figs):
+                word = fig["caption"].strip().lower().split(" ")[0].strip(":,.-")
+                name = fig.get(kind)
+                if word not in ("before", "after") or not name:
+                    continue
+                other = "after" if word == "before" else "before"
+                if other in seen and (base / seen[other][0]).read_bytes() == (base / name).read_bytes():
+                    first, second = (seen[other][0], name) if word == "after" else (name, seen[other][0])
+                    raise bad(f"sections[{si}].figures[{fi}].{kind}",
+                              f"the Before picture {first} and the After picture {second} of change \"{sec['heading']}\" "
+                              f"have the same bytes, so the page shows no change. "
+                              f"Fix: take the After picture again from the changed build, then build the page again")
+                seen[word] = (name, f"sections[{si}].figures[{fi}].{kind}")
+
+
 def validate(spec: dict, base: Path) -> None:
     for key in ("title", "search", "ask"):
         text_of(spec, key, "")
@@ -158,6 +182,7 @@ def validate(spec: dict, base: Path) -> None:
                     raise bad(f"{op}width", "left plus width goes past 100 percent")
                 if vals["top"] + vals["height"] > 100:
                     raise bad(f"{op}height", "top plus height goes past 100 percent")
+    check_before_after(sections, base)
     for bi, band in enumerate(list_of(spec, "bands", "")):
         bp = f"bands[{bi}]."
         text_of(band, "heading", bp)

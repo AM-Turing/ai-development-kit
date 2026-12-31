@@ -145,6 +145,38 @@ class OwnerPage(unittest.TestCase):
         spec["sections"][0]["figures"][0]["outlines"][0]["change"] = 7
         self.refused(spec, "sections[0].figures[0].outlines[0].change")
 
+    def before_after(self, after_bytes: bytes, **after_extra: str) -> dict:
+        (self.root / "after-390.png").write_bytes(after_bytes)
+        (self.root / "after-1440.png").write_bytes(after_bytes)
+        spec = copy.deepcopy(SPEC)
+        figs = spec["sections"][0]["figures"]
+        figs[0]["caption"] = "Before: the sentence"
+        figs.append({"caption": "After: the sentence", "phone": "after-390.png", "desktop": "after-1440.png", **after_extra})
+        return spec
+
+    def test_refuses_same_picture_as_before_and_after_of_one_change(self) -> None:
+        spec = self.before_after(PNG)  # a-390.png and after-390.png are two files with the same bytes
+        res = self.build(spec)
+        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        line = res.stderr.strip()
+        self.assertEqual(len(line.splitlines()), 1, line)
+        for word in ("1. A sentence", "a-390.png", "after-390.png", "Fix:"):
+            self.assertIn(word, line)
+        self.assertFalse((self.out / "index.html").exists())
+
+    def test_different_before_and_after_pictures_build(self) -> None:
+        spec = self.before_after(PNG + b"\0")
+        spec["sections"][0]["figures"][0]["desktop"] = "a-1440.png"
+        (self.root / "a-1440.png").write_bytes(PNG + b"\1")
+        res = self.build(spec)
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_one_picture_or_words_only_build_as_before(self) -> None:
+        self.assertEqual(self.build(SPEC).returncode, 0)
+        spec = copy.deepcopy(SPEC)
+        del spec["sections"][0]["figures"]
+        self.assertEqual(self.build(spec).returncode, 0)
+
     def test_files_lists_page_and_every_picture(self) -> None:
         self.build(SPEC)
         res = run("--files", str(self.out))
