@@ -70,7 +70,7 @@ class Fixture(unittest.TestCase):
         (self.planning / "LOG.md").write_text("# Log\n")
         self.git("init", "-q", "-b", "main")
         (self.top / "tools").mkdir()   # a copy inside the hashed folder, so a __pycache__ beside it is seen too
-        for name in ("ticket_graph.py", "brief_check.py"):
+        for name in ("ticket_graph.py", "ticket_evidence.py", "brief_check.py"):
             shutil.copy(find(name), self.top / "tools" / name)
 
     def write(self, name: str, text: str | bytes) -> None:
