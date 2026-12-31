@@ -10,7 +10,8 @@ You work in the planning repository. The merge, the gate and `main` all live in 
 1. Check authority: the planning `AGENTS.md` must say the coordinator may merge. If not, write the batch up for the owner and stop.
 2. Make a batch worktree of the product from its local `main`:
    `git -C PRODUCT worktree add WT -b batch/N main`
-3. Merge each validated tip there: write the message to a file in your temp folder, then
+3. First check approvals: for each slice that changes anything the owner sees, grep `LOG.md` for the line with the owner's approval that names that slice. An approval of one slice never covers a later slice built on it, and a tip carries every slice under it. No line: leave the tip out and ask. Put each approval's time in the merge message.
+   Then merge each validated tip there: write the message to a file in your temp folder, then
    `git -C WT merge --no-ff TIP -F FILE`.
    If a tip was built on an old `main`, send it back for a slice that merges `main` first.
 4. Run the full gate detached, from inside the batch worktree, one at a time:
