@@ -8,16 +8,20 @@
 # (an environment variable, or a line in run_modules.conf, or in tests/gate.conf for gate.sh).
 #
 # One run:
-#   - The folder is ROOT/fct-XXXXXX, mode 700, with a marker file and a lock file the run holds with
-#     flock. The run exports it as TMPDIR. Its path is ROOT plus 11 characters: 22 for /srv/fc-tmp,
-#     so tests that add up to 82 characters below TMPDIR still fit a socket path (107 bytes).
+#   - The folder is ROOT/fct-XXXXXX, mode 700, with a marker file and a lock file held with flock by
+#     the run and by every program it starts that keeps its open files. The run exports it as TMPDIR.
+#     Its path is ROOT plus 11 characters: 22 for /srv/fc-tmp, so tests that add up to 82 characters
+#     below TMPDIR still fit a socket path (107 bytes).
 #   - A run started inside a run that has one uses that one and leaves it for the outer run to remove.
 #   - When the run ends (passed, failed, INT or TERM) it stops its own children, then removes its
 #     folder, folders without write permission included. The exit code never changes. One line on
-#     stderr if anything stayed.
-#   - A run that is killed cannot clean up. The kernel drops its lock when it dies, so the next run
-#     (or `test_tmp.sh sweep`) removes the folder: a pid that was reused does not matter, and a folder
-#     that is being made right now is never taken, because its owner holds the lock first.
+#     stderr if anything stayed. A program a test left running that still holds the lock keeps the folder.
+#   - The run sees INT and QUIT as this script was given them, with or without a folder.
+#   - A run that is killed cannot clean up. The kernel drops the lock when the last program that holds it
+#     ends, so the next run (or `test_tmp.sh sweep`) removes the folder then, and never while the run
+#     goes on without the script that started it. A pid that was reused does not matter.
+#   - A sweep can take a folder between its making and its locking. The owner checks after it has the
+#     lock that the folder is still there, and makes another if not.
 #   - Only folders with this name form, this marker and your user as owner are removed. A link is
 #     never followed, another mount is never entered, and anything else in the root stays and is
 #     named in one line.
@@ -123,7 +127,8 @@ tt_make() {
     chmod 700 "$d"
     echo 'forgecommand-kit test run folder' > "$d/.fc-test-run"
     exec 9> "$d/.lock"
-    if flock -n 9; then TT_DIR=$d; return 0; fi
+    # A sweep that got in before our lock has deleted the file: then the lock is on a file no path names.
+    if flock -n 9 && [ "$d/.lock" -ef "/proc/$$/fd/9" ]; then TT_DIR=$d; return 0; fi
     exec 9>&-
   done
   return 1
@@ -131,12 +136,19 @@ tt_make() {
 
 tt_descendants() { local p; for p in $(pgrep -P "$1" 2> /dev/null); do echo "$p"; tt_descendants "$p"; done; }
 
-tt_stop_tree() {  # tt_stop_tree PID: TERM the whole tree, wait up to 10 s, then KILL what is left
-  local pids i=0 p alive
-  pids=$(tt_descendants "$1"); pids="$1 $pids"
-  # shellcheck disable=SC2086
-  kill -TERM $pids 2> /dev/null
+# tt_run_pids PID: PID, its tree, and every program that was started with this run's folder in its environment.
+# After Ctrl-C the programs in the middle of the tree can be gone already, and a test below them is then in no tree.
+tt_run_pids() {
+  echo "$1"; tt_descendants "$1"
+  grep -lzxF "FC_TEST_TMP_RUN=$TT_DIR" /proc/[0-9]*/environ 2> /dev/null | cut -d/ -f3
+}
+
+tt_stop_run() {  # tt_stop_run PID: TERM the whole run, wait up to 10 s, then KILL what is left
+  local pids=' ' i=0 p alive
   while [ $i -lt 20 ]; do
+    for p in $(tt_run_pids "$1"); do
+      case $pids in *" $p "*) ;; *) pids="$pids$p "; kill -TERM "$p" 2> /dev/null ;; esac
+    done
     alive=; for p in $pids; do kill -0 "$p" 2> /dev/null && alive=1; done
     [ -z "$alive" ] && return 0
     sleep 0.5; i=$((i + 1))
@@ -146,10 +158,15 @@ tt_stop_tree() {  # tt_stop_tree PID: TERM the whole tree, wait up to 10 s, then
   return 0
 }
 
-tt_finish() {  # removes this run's folder; one stderr line if something stayed
+tt_finish() {  # removes this run's folder unless a program of the run still holds the lock; one stderr line if it stayed
   [ -n "${TT_DIR:-}" ] || return 0
-  if ! tt_remove "$TT_DIR"; then tt_say "could not remove all of $TT_DIR; look inside and delete it yourself."; fi
   exec 9>&-
+  if { exec 8< "$TT_DIR/.lock"; } 2> /dev/null && ! flock -w 5 8; then
+    tt_say "kept $TT_DIR: a program a test started is still running. When it ends, the next run removes the folder, or: test_tmp.sh sweep $(dirname "$TT_DIR")"
+  elif ! tt_remove "$TT_DIR"; then
+    tt_say "could not remove all of $TT_DIR; look inside and delete it yourself."
+  fi
+  exec 8<&-
 }
 
 # tt_wrap SCRIPT ARGS...: with TEST_TMP_ROOT unset, returns at once and nothing changes. With it set,
@@ -170,7 +187,14 @@ tt_wrap() {
   local child sig=0
   trap 'sig=130' INT
   trap 'sig=143' TERM
-  FC_TEST_TMP_RUN=$TT_DIR TMPDIR=$TT_DIR "$@" 9>&- &
+  # bash starts a background child with INT and QUIT ignored. "trap -" gives back what this script was given,
+  # which is "ignored" when it was started that way.
+  # The child keeps fd 9, so the lock is held for as long as the run lives, also when this script is killed.
+  (
+    trap - INT QUIT
+    export FC_TEST_TMP_RUN=$TT_DIR TMPDIR=$TT_DIR
+    exec "$@"
+  ) &
   child=$!
   local rc
   while :; do
@@ -178,7 +202,7 @@ tt_wrap() {
     [ "$sig" -ne 0 ] && break
     kill -0 "$child" 2> /dev/null || break
   done
-  if [ "$sig" -ne 0 ]; then tt_stop_tree "$child"; wait "$child" 2> /dev/null; rc=$sig; fi
+  if [ "$sig" -ne 0 ]; then tt_stop_run "$child"; wait "$child" 2> /dev/null; rc=$sig; fi
   trap - INT TERM
   tt_finish
   exit "$rc"

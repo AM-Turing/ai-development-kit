@@ -11,6 +11,7 @@ from __future__ import annotations
 import fcntl
 import os
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -50,7 +51,35 @@ MODULES = {
         "        import subprocess\n"
         "        r = subprocess.run(['bash', os.environ['RUN'], os.environ['WT'], os.environ['INNER_LIST'], os.environ['INNER_LOG']])\n"
         "        open(os.environ['REPORT'], 'a').write('inner=%d folders=%d\\n' % (r.returncode, len(os.listdir(os.environ['ROOT']))))\n"),
+    # what the test itself is given: "default" is Python's own handler, the one that raises KeyboardInterrupt
+    "test_signals": HEAD + (
+        "        import signal\n"
+        "        names = {signal.default_int_handler: 'default', signal.SIG_DFL: 'default', signal.SIG_IGN: 'ignored'}\n"
+        "        got = 'int=%s quit=%s' % (names[signal.getsignal(signal.SIGINT)], names[signal.getsignal(signal.SIGQUIT)])\n"
+        "        open(os.environ['REPORT'], 'a').write(got + '\\n')\n"),
+    # leaves a program behind that keeps every open file it was given, the run's lock included
+    "test_leftover": HEAD + (
+        "        import subprocess\n"
+        "        p = subprocess.Popen(['sleep', '60'], close_fds=False, start_new_session=True,\n"
+        "                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+        "        p.returncode = 0\n"
+        "        open(os.environ['PIDFILE'], 'w').write(str(p.pid))\n"),
 }
+
+
+def given(*ignored: int):
+    """Start a script with INT and QUIT as a terminal gives them, or ignored, whatever this test run was given."""
+    def set_signals() -> None:
+        for number in (signal.SIGINT, signal.SIGQUIT):
+            signal.signal(number, signal.SIG_IGN if number in ignored else signal.SIG_DFL)
+    return set_signals
+
+
+def alive(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
 
 
 class Base(unittest.TestCase):
@@ -117,18 +146,31 @@ class Base(unittest.TestCase):
         path.write_text("\n".join(mods) + "\n")
         return path
 
-    def run_script(self, *mods: str, **extra: str) -> subprocess.CompletedProcess:
-        return subprocess.run([str(RUN), str(self.wt), str(self.names(*mods)), str(self.log)],
+    def run_script(self, *mods: str, ignored: tuple = (), **extra: str) -> subprocess.CompletedProcess:
+        return subprocess.run([str(RUN), str(self.wt), str(self.names(*mods)), str(self.log)], preexec_fn=given(*ignored),
                               capture_output=True, text=True, env=self.env(**extra), timeout=120)
+
+    def sweep(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([str(TMP), "sweep", *args], capture_output=True, text=True, env=self.env(), timeout=60)
+
+    def until(self, what, seconds: float = 30) -> bool:
+        end = time.time() + seconds
+        while time.time() < end:
+            if what():
+                return True
+            time.sleep(0.1)
+        return bool(what())
+
+    def sleeper(self) -> int:
+        self.assertTrue(self.until(lambda: self.pidfile.exists() and self.pidfile.read_text()))
+        return int(self.pidfile.read_text())
 
     def start(self, *mods: str, **extra: str) -> subprocess.Popen:
         p = subprocess.Popen([str(RUN), str(self.wt), str(self.names(*mods)), str(self.log)], env=self.env(**extra),
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                             preexec_fn=given())
         self.procs.append(p)
-        end = time.time() + 30
-        while not self.pidfile.exists() and time.time() < end:
-            time.sleep(0.1)
-        self.assertTrue(self.pidfile.exists(), "the sleeping module never started")
+        self.sleeper()
         return p
 
     def left(self) -> list[str]:
@@ -260,14 +302,62 @@ class Killed(Base):
     def test_after_a_kill_the_next_run_sweeps_the_dead_folder(self) -> None:
         p = self.start("test_sleepy")
         (dead,) = self.left()
-        os.kill(p.pid, signal.SIGKILL)
+        os.killpg(p.pid, signal.SIGKILL)  # the whole run, as a power cut would
         p.wait(timeout=60)
-        os.kill(int(self.pidfile.read_text()), signal.SIGKILL)
+        self.assertTrue(self.until(lambda: not alive(self.sleeper())))
         self.assertEqual(self.left(), [dead], "a killed run cannot clean up")
         done = self.run_script("test_ok")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("removed 1 old test folder", done.stderr)
         self.assertEqual(self.left(), [])
+
+    def test_when_only_the_wrapper_is_killed_the_folder_stays_until_the_run_is_gone_too(self) -> None:
+        p = self.start("test_sleepy")
+        (live,) = self.left()
+        (self.root / live / "in-use.txt").write_text("in use")
+        os.kill(p.pid, signal.SIGKILL)
+        p.wait(timeout=60)
+        out = self.sweep()
+        self.assertTrue(alive(self.sleeper()), "the tests go on without the wrapper")
+        self.assertIn(f"kept: {live}", out.stdout)
+        self.assertEqual((self.root / live / "in-use.txt").read_text(), "in use")
+        other = self.run_script("test_ok")  # the sweep at the start of another run keeps it too
+        self.assertEqual(other.returncode, 0, other.stderr)
+        self.assertEqual(self.left(), [live])
+        os.kill(self.sleeper(), signal.SIGKILL)  # the test ends, and the run writes its last line and ends
+        self.assertTrue(self.until(lambda: self.sweep() and self.left() == [], 15), "the folder of a run that ended stays")
+
+    def test_the_stray_git_poller_of_a_killed_run_does_not_keep_the_folder(self) -> None:
+        p = self.start("test_sleepy")
+        (child,) = [int(c) for c in subprocess.run(["pgrep", "-P", str(p.pid)], capture_output=True, text=True).stdout.split()]
+        for pid in (p.pid, child, self.sleeper()):  # the poller is a child of the run and is not killed with it
+            os.kill(pid, signal.SIGKILL)
+        p.wait(timeout=60)
+        self.assertTrue(self.until(lambda: self.sweep() and self.left() == [], 10), "a poller keeps the folder of a dead run")
+
+    def test_ctrl_c_in_a_terminal_stops_a_test_in_its_own_group_too(self) -> None:
+        # A terminal sends INT to the whole group. The real timeout puts each test in a group of its own, so the
+        # programs between the wrapper and the test can be gone before the wrapper looks for them.
+        real = shutil.which("timeout")
+        (self.stubs / "timeout").write_text(f'#!/bin/bash\nexec {real} "$@"\n')
+        p = self.start("test_sleepy")
+        os.killpg(p.pid, signal.SIGINT)
+        p.wait(timeout=60)
+        self.assertEqual(p.returncode, 130)
+        self.assertFalse(alive(self.sleeper()), "the test goes on after Ctrl-C")
+        self.assertEqual(self.left(), [])
+
+    def test_a_program_a_test_left_behind_keeps_the_folder_until_it_ends(self) -> None:
+        done = self.run_script("test_leftover")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(alive(self.sleeper()))
+        (kept,) = self.left()
+        (line,) = done.stderr.splitlines()
+        self.assertIn(kept, line)
+        self.assertIn(f"test_tmp.sh sweep {self.root}", line)
+        self.assertIn(f"kept: {kept}", self.sweep().stdout)
+        os.kill(self.sleeper(), signal.SIGKILL)
+        self.assertTrue(self.until(lambda: self.sweep() and self.left() == [], 10))
 
     def test_two_runs_at_once_never_touch_each_other(self) -> None:
         first = self.start("test_sleepy")
@@ -280,10 +370,45 @@ class Killed(Base):
         self.assertEqual(self.left(), [])
 
 
-class Sweep(Base):
-    def sweep(self, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run([str(TMP), "sweep", *args], capture_output=True, text=True, env=self.env(), timeout=60)
+class Signals(Base):
+    """A test sees INT and QUIT as the script was given them, with the setting on or off."""
 
+    def check(self, ignored: tuple, *want: str) -> None:
+        for root in (None, str(self.root)):
+            with self.subTest(root=root):
+                self.report.unlink(missing_ok=True)
+                self.assertEqual(self.run_script("test_signals", ignored=ignored, TEST_TMP_ROOT=root).returncode, 0)
+                self.assertEqual(self.seen(), list(want))
+
+    def test_a_test_gets_the_default_int_and_quit(self) -> None:
+        self.check((), "int=default", "quit=default")
+
+    def test_signals_the_script_was_told_to_ignore_stay_ignored(self) -> None:
+        self.check((signal.SIGINT, signal.SIGQUIT), "int=ignored", "quit=ignored")
+
+    def test_each_signal_is_kept_on_its_own(self) -> None:
+        self.check((signal.SIGINT,), "int=ignored", "quit=default")
+        self.check((signal.SIGQUIT,), "int=default", "quit=ignored")
+
+
+class Make(Base):
+    def test_a_sweep_between_the_open_and_the_lock_does_not_leave_a_run_without_a_folder(self) -> None:
+        script = self.base / "make.sh"
+        script.write_text(
+            f'. "{TMP}"\n'
+            f'flock() {{ if [ "$2" = 9 ] && [ -z "${{once:-}}" ]; then once=1; bash "{TMP}" sweep "{self.root}"; fi; command flock "$@"; }}\n'
+            f'tt_make "{self.root}" || exit 1\n'
+            f'[ -d "$TT_DIR" ] || exit 3\n'
+            f'echo "made $TT_DIR"; bash "{TMP}" sweep "{self.root}"\n')
+        done = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=self.env(), timeout=60)
+        self.assertEqual(done.returncode, 0, "tt_make gave a folder that is gone\n" + done.stdout + done.stderr)
+        self.assertIn("removed 1: fct-", done.stdout)
+        (name,) = self.left()
+        self.assertIn(f"made {self.root}/{name}", done.stdout)
+        self.assertIn(f"kept: {name}", done.stdout)
+
+
+class Sweep(Base):
     def test_a_reused_pid_does_not_keep_a_dead_folder(self) -> None:
         d = self.dead_run()
         (d / ".pid").write_text(str(os.getpid()))  # a live process, as if the dead run's pid had been reused
@@ -352,7 +477,7 @@ class Gate(Base):
         proj = self.base / "proj"
         (proj / "tests").mkdir(parents=True, exist_ok=True)
         (proj / "tests" / "gate.conf").write_text(f"GATE_RUNNER=custom\nGATE_TEST_CMD='{cmd}'\n")
-        return subprocess.Popen([str(GATE), str(self.base / "sum.md")], cwd=proj, env=self.env(GATE_LINT="0", **extra),
+        return subprocess.Popen([str(GATE), str(self.base / "sum.md")], cwd=proj, env=self.env(GATE_LINT="0", **extra), preexec_fn=given(),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
 
     def test_the_gate_uses_a_folder_and_removes_it(self) -> None:
@@ -382,6 +507,12 @@ class Gate(Base):
         p.communicate(timeout=60)
         self.assertEqual(p.returncode, 143)
         self.assertEqual(self.left(), [])
+
+    def test_the_gate_gives_its_steps_the_default_int_and_quit(self) -> None:
+        p = self.gate('grep SigIgn /proc/self/status >> "$REPORT"')
+        p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(int(self.seen()[1], 16) & 0b110, 0, "INT or QUIT is ignored in the gate's steps")
 
     def test_the_gate_with_no_setting_changes_nothing(self) -> None:
         p = self.gate('echo $TMPDIR >> "$REPORT"', TEST_TMP_ROOT=None)

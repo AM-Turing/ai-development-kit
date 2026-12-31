@@ -45,9 +45,10 @@
 # A temp folder of its own: with TEST_TMP_ROOT set (a third name in the settings file, or an
 # environment variable, which wins), each run makes ROOT/fct-XXXXXX (mode 700), sets TMPDIR to it for
 # every test, and removes it when the run ends, however it ends (INT and TERM included). A run
-# that was killed leaves its folder; the next run removes it. The exit code never changes. A run inside a
-# run that has a folder uses that one. Not set: nothing changes. A root that is missing, a link, not
-# yours or not writable stops the run before any test with the command that fixes it.
+# that was killed leaves its folder; the next run removes it once nothing from the killed run holds it.
+# The exit code never changes. A run inside a run that has a folder uses that one. Not set: nothing
+# changes. A root that is missing, a link, not yours or not writable stops the run before any test with
+# the command that fixes it.
 # `test_tmp.sh sweep` removes dead runs' folders by hand and says what is left. See test_tmp.sh.
 #
 # This script never wraps itself in prlimit and never reads from a stream. Needs no network.
@@ -154,7 +155,7 @@ tmpgit_start() {  # tmpgit_start OUTDIR: sets the sighting files and starts the 
   TMPGIT_SAID=$1/.tmpgit.said TMPGIT_SEEN=$1/.tmpgit.seen
   rm -rf "$TMPGIT_SAID" "$TMPGIT_SAID.waited" "$TMPGIT_SEEN"
   export TMPGIT_SAID TMPGIT_SEEN
-  tmpgit_poll &
+  tmpgit_poll 9>&- &  # 9 is the lock of the run's temp folder (test_tmp.sh): a poller must not keep it
   TMPGIT_POLLER=$!
   trap 'kill "$TMPGIT_POLLER" 2> /dev/null' EXIT
 }
