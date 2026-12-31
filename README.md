@@ -348,6 +348,9 @@ This project benefits from the generosity of developers and researchers who have
 - **Duncan Rogoff — [Free Skills](https://github.com/duncan-buildroom/freeskills)**<br>
   For the original bio-writing and goal-prompt workflows that we adapted and extended for this kit.
 
+- **Siqi Chen (blader) — [Humanizer](https://github.com/blader/humanizer)**<br>
+  For the editing rules and the 26 patterns of AI-sounding prose that our `humanizer` skill condenses.
+
 ### Inspiration and engineering practices
 
 - **Affaan Mustafa — [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC)**<br>
