@@ -10,7 +10,7 @@ metadata:
 
 Rewrite English prose so it sounds like its writer, without changing what it means. Judge each edit by what it does for the reader, not by word count, unless a limit is set.
 
-Open [references/patterns.md](references/patterns.md) for a long piece or an unclear pattern. It has every pattern in full with examples, and more on voice.
+Open [references/patterns.md](references/patterns.md) only when a pattern below is unclear. It has every pattern in full with examples, and more on voice.
 
 ## Protect
 
