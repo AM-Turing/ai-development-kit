@@ -7,7 +7,7 @@ description: Use when a lane or worker reports a slice as done, unfinished or he
 
 Accept nothing on a report alone. Agents write plausible text; only tool output is evidence.
 
-1. Read the close line: `tail -n 1 $LANE_ROOT/LANE/status.log`. Read the result packet at the top of the brief.
+1. Archive the brief and its packet before anything else, so a new brief cannot go over them: `tools/archive_briefs.py LANE` (add `--planning PLANNING` when the script is not in the planning folder). It exits 1 and names the lane when there is no result packet; send the slice back to write one. Then read the close line: `tail -n 1 $LANE_ROOT/LANE/status.log`. Read the result packet at the top of the brief.
 2. Mechanical check:
    `tools/check_close.sh --packet PLANNING/lanes/LANE/BRIEF.md --base BASE WORKTREE BRANCH TIP LOG FILES...` (BASE: the commit the brief says to start from; FILES relative to WORKTREE)
    Pass every file the close names. Any FAIL sends the slice back with the FAIL lines quoted. An over-long packet goes back to be cut, not read.
