@@ -42,21 +42,35 @@
 # during whose run one appeared (one check a second for the whole run), gets " tmpgit" at the end of its
 # LOG line. Counts, exit codes and pass or fail never change. The script never makes or removes a .git.
 #
+# A temp folder of its own: with TEST_TMP_ROOT set (a third name in the settings file, or an
+# environment variable, which wins), each run makes ROOT/fct-XXXXXX (mode 700), sets TMPDIR to it for
+# every test, and removes it when the run ends, however it ends (INT and TERM included). A run
+# that was killed leaves its folder; the next run removes it. The exit code never changes. A run inside a
+# run that has a folder uses that one. Not set: nothing changes. A root that is missing, a link, not
+# yours or not writable stops the run before any test with the command that fixes it.
+# `test_tmp.sh sweep` removes dead runs' folders by hand and says what is left. See test_tmp.sh.
+#
 # This script never wraps itself in prlimit and never reads from a stream. Needs no network.
 # Exit: 0 all passed, 1 some failed, 2 bad arguments or a missing tool.
 set -u
+orig=("$@")
+if [ -f "$(dirname "$(readlink -f "$0")")/test_tmp.sh" ]; then . "$(dirname "$(readlink -f "$0")")/test_tmp.sh"
+else  # a copy of this script alone: fine until TEST_TMP_ROOT is set
+  tt_wrap() { [ -z "${TEST_TMP_ROOT:-}" ] || { echo "run_modules.sh: TEST_TMP_ROOT is set, and test_tmp.sh is not beside this script. Fix: copy test_tmp.sh into $(dirname "$0")" >&2; exit 2; }; }
+fi
 
 usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 
 load_settings() {
   local env_guard=${TEST_GUARD-} env_mem=${MEMORY_SCOPE_FILE-}
   local have_guard=${TEST_GUARD+x} have_mem=${MEMORY_SCOPE_FILE+x}
+  local env_root=${TEST_TMP_ROOT-} have_root=${TEST_TMP_ROOT+x}
   local conf='' c
   for c in "${RUN_MODULES_CONF:-}" "$(dirname "$0")/run_modules.conf" \
            "${XDG_CONFIG_HOME:-$HOME/.config}/ai-development-kit/run_modules.conf"; do
     [ -n "$c" ] && [ -f "$c" ] && { conf=$(readlink -f "$c"); break; }
   done
-  TEST_GUARD= MEMORY_SCOPE_FILE=
+  TEST_GUARD= MEMORY_SCOPE_FILE= TEST_TMP_ROOT=
   if [ -n "$conf" ]; then
     . "$conf"
     case $MEMORY_SCOPE_FILE in ''|/*) ;; *) MEMORY_SCOPE_FILE=$(dirname "$conf")/$MEMORY_SCOPE_FILE ;; esac
@@ -79,8 +93,9 @@ load_settings() {
   fi
   [ -n "$have_guard" ] && TEST_GUARD=$env_guard
   [ -n "$have_mem" ] && MEMORY_SCOPE_FILE=$env_mem
+  [ -n "$have_root" ] && TEST_TMP_ROOT=$env_root
   SRC_DIR=${SRC_DIR:-src}
-  export TEST_GUARD MEMORY_SCOPE_FILE SRC_DIR
+  export TEST_GUARD MEMORY_SCOPE_FILE SRC_DIR TEST_TMP_ROOT
 }
 
 norm() { local m=${1#tests.}; echo "tests.$m"; }
@@ -188,7 +203,7 @@ case ${1:-} in
     [ $# -ge 3 ] || { usage >&2; exit 2; }
     wt=$1 mod=$(norm "$2") log=$3 k=${4:-3}
     [ -d "$wt" ] || { echo "run_modules.sh: no such folder: $wt" >&2; exit 2; }
-    need_tools; load_settings
+    need_tools; load_settings; tt_wrap bash "$0" "${orig[@]}"
     outdir=$log.out; mkdir -p "$outdir"; : > "$log"
     tmpgit_start "$outdir"
     passed=0 i=1
@@ -207,7 +222,7 @@ wt=$1 list=$2 log=$3 par=${4:-3}
 [ -d "$wt" ] || { echo "run_modules.sh: no such folder: $wt" >&2; exit 2; }
 [ -f "$list" ] || { echo "run_modules.sh: no such file: $list" >&2; exit 2; }
 case $par in ''|*[!0-9]*|0) echo "run_modules.sh: AT_A_TIME must be a number above 0" >&2; exit 2 ;; esac
-need_tools; load_settings
+need_tools; load_settings; tt_wrap bash "$0" "${orig[@]}"
 
 mods=()
 while IFS= read -r line; do

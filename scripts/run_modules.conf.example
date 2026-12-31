@@ -10,3 +10,9 @@
 # A file of module names (one per line, # for comments) that need the memory-scope cap instead of
 # the address cap. A relative path is read from this file's folder.
 #MEMORY_SCOPE_FILE=run_modules_memory.txt
+
+# A folder (yours, mode 700, not a link) where each run makes one short temp folder of its own, sets it as
+# TMPDIR for every test and removes it when the run ends. Use it when /tmp is unsuitable. Make it once:
+# mkdir -m 700 /srv/fc-tmp. Not set: tests use TMPDIR or /tmp as before. gate.sh reads this too.
+# Dead runs' folders are removed by the next run, or by hand: tools/test_tmp.sh sweep
+#TEST_TMP_ROOT=/srv/fc-tmp

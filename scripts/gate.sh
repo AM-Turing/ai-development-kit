@@ -19,6 +19,9 @@
 #   TESTS_DIR (default tests), QUARANTINE (default tests/quarantine.txt), PYTEST_ARGS, GATE_CONF,
 #   GATE_LINT=0 skips the lint step.
 #   gate_extra       a bash function in gate.conf for project steps; non-zero exit fails the gate
+#   TEST_TMP_ROOT    a folder (for example /srv/fc-tmp) in which the gate makes one temp folder of its own,
+#                    sets it as TMPDIR for every step and removes it when the gate ends, however it ends.
+#                    The exit code does not change. Not set: the gate uses TMPDIR as before. See test_tmp.sh.
 #
 # Why: the gate is the evidence. "It passes" from an agent is a claim; this file's counts and
 # exit code are not. Load-sensitive tests run alone and last because on a previous project most of
@@ -33,7 +36,19 @@ if [ -f "$conf" ] && ! conf_err=$(bash -n "$conf" 2>&1); then
   exit 1
 fi
 # shellcheck disable=SC1090
+env_root=${TEST_TMP_ROOT-} have_root=${TEST_TMP_ROOT+x}
 [ -f "$conf" ] && . "$conf"
+# TEST_TMP_ROOT: a temp folder of its own for this run, removed when it ends (see test_tmp.sh). The
+# environment wins over gate.conf, which wins over run_modules.conf. Not set anywhere: nothing changes.
+# shellcheck disable=SC1091
+if [ -f "$(dirname "$(readlink -f "$0")")/test_tmp.sh" ]; then . "$(dirname "$(readlink -f "$0")")/test_tmp.sh"
+else  # a copy of this script alone: fine until TEST_TMP_ROOT is set
+  tt_conf_setting() { :; }
+  tt_wrap() { [ -z "${TEST_TMP_ROOT:-}" ] || { echo "gate.sh: TEST_TMP_ROOT is set, and test_tmp.sh is not beside this script. Fix: copy test_tmp.sh into $(dirname "$0")" >&2; exit 2; }; }
+fi
+[ -n "$have_root" ] && TEST_TMP_ROOT=$env_root
+[ -n "${TEST_TMP_ROOT+x}" ] || TEST_TMP_ROOT=$(tt_conf_setting)
+tt_wrap bash "$0" "$@"
 tests=${TESTS_DIR:-tests}
 q=${QUARANTINE:-$tests/quarantine.txt}
 runner=${GATE_RUNNER:-pytest}
