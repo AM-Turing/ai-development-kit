@@ -288,6 +288,10 @@ Why: your existing files hold decisions the kit cannot know about. An ordinary r
 
 For upgrades, preview with `bash "$KIT"/install_kit.sh product . --update-tools --dry-run` (use `planning` for a planning repo). The preview lists paths only. Compare your copies first. Removing `--dry-run` replaces matching scripts and skills, including custom edits. If customized, install into an empty staging directory and merge selected differences by hand. Keep the research and market-research directories together, including research/EVIDENCE.md. Existing tracker documents and packet templates require manual merges. Review the tracker’s “Wayfinding operations” before using wayfinder. Use `--link-agent-docs` only to append missing guidance to an existing AGENTS.md.
 
+The installer checks every source directory listing before copying files. If listing or sorting fails, check the reported path, read permissions and temporary storage, then retry. A later copy failure can still leave partial changes. Inspect the target before retrying.
+
+Under `scripts/` and `skills/`, the installer skips directories named `.git`, `node_modules`, `.venv`, `.ruff_cache`, `.pytest_cache` or `__pycache__`. It also skips a worktree’s `.git` pointer file. Keep required resources outside those directories. Templates still skip `__pycache__`. An upgrade leaves previously copied extras in place. Compare with an empty staging install and check ownership before removing anything.
+
 For explicit skills, review `SKILL.md` and its sibling `agents/openai.yaml` together. Claude Code reads the frontmatter and Codex reads the YAML policy. An ordinary rerun can add a missing policy while keeping an older skill entry. An update can replace custom policy settings. Compare both files with a fresh install before merging. If you switch a skill back to automatic, check for a stale opt-out in either file. Refresh the client session after changes.
 
 ### D2. Point the gate at your real test and lint commands

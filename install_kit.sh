@@ -40,6 +40,34 @@ if [ -L "$rules" ] && { [ "$link_docs" = 1 ] || [ ! -e "$rules" ]; }; then
 fi
 if [ ! -e "$rules" ]; then link_docs=1; fi
 
+# Check every listing before writing to the target. A process substitution in
+# the copy loop would hide find/sort failures, even with pipefail enabled.
+lists=$(mktemp -d)
+trap 'rm -rf -- "$lists"' EXIT
+list_tree(){
+  local src=$1
+  local skip=(-type d -name __pycache__ -o -type d -name "${lists##*/}")
+  if [ "$src" = "$KIT/scripts" ] || [ "$src" = "$KIT/skills" ]; then
+    # A linked worktree can have a regular .git file.
+    skip+=(-o -name .git -o -type d \( -name node_modules -o -name .venv -o -name .ruff_cache -o -name .pytest_cache \))
+  fi
+  local rel=${src#"$KIT"/}
+  mkdir -p "$lists/$(dirname "$rel")"
+  if ! find "$src" \( "${skip[@]}" \) -prune -o -type f -print0 | sort -z > "$lists/$rel"; then
+    echo "Cannot enumerate $src" >&2
+    exit 1
+  fi
+}
+list_tree "$KIT/scripts"
+list_tree "$KIT/skills"
+if [ "$kind" = product ]; then
+  list_tree "$KIT/templates/product-repo/docs"
+  list_tree "$KIT/templates/product-repo/tests"
+else
+  list_tree "$KIT/templates/planning-repo"
+fi
+list_tree "$KIT/templates/packets"
+
 copied=0 kept=0
 put(){ # put SRC DEST [force]
   local src=$1 dest=$2 force=${3:-0}
@@ -53,7 +81,7 @@ put_tree(){ # put_tree SRC_DIR DEST_DIR [force]
   local src=$1 dest=$2 force=${3:-0} f
   while IFS= read -r -d '' f; do
     put "$f" "$dest/${f#"$src"/}" "$force"
-  done < <(find "$src" -type f -not -path '*/__pycache__/*' -print0 | sort -z)
+  done < "$lists/${src#"$KIT"/}"
 }
 
 # kit-owned: scripts and skills
