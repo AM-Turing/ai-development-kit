@@ -46,6 +46,21 @@ SKIPS = ("import unittest\nclass T(unittest.TestCase):\n"
          "    @unittest.skip('needs a browser')\n    def test_b(self):\n        pass\n"
          "    @unittest.skip('no network')\n    def test_c(self):\n        pass\n"
          "    def test_d(self):\n        self.assertTrue(True)\n")
+# Fails while the program `judge-fake-tool` is on PATH (the run), skips itself when it is not (every rerun).
+NEEDS_TOOL = ("import shutil, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+              "        if not shutil.which('judge-fake-tool'):\n            self.skipTest('judge-fake-tool is not on PATH')\n"
+              "        self.fail('tool present and the test fails')\n")
+# Fails in the run, and is not defined at all when the program is missing.
+VANISHES = ("import shutil, unittest\nclass T(unittest.TestCase):\n    pass\n"
+            "if shutil.which('judge-fake-tool'):\n    def test_a(self):\n        self.fail('tool present and the test fails')\n"
+            "    T.test_a = test_a\n")
+# One test skipped in the run already, one that fails then passes: the skipped test changes nothing.
+SKIP_PLUS_FLAKY = ("import os, unittest\nclass T(unittest.TestCase):\n"
+                   "    @unittest.skip('needs a browser')\n    def test_s(self):\n        pass\n"
+                   "    def test_a(self):\n        path = os.environ['JUDGE_COUNTER']\n"
+                   "        n = int(open(path).read() or 0) if os.path.exists(path) else 0\n"
+                   "        open(path, 'w').write(str(n + 1))\n        self.assertGreater(n, 0)\n")
+IMPORT_ERROR = "import no_such_module_for_judge_tests\n"
 
 
 class JudgeFailures(unittest.TestCase):
@@ -163,6 +178,56 @@ class JudgeFailures(unittest.TestCase):
                  self.git("branch", "--list").stdout)
         self.assertEqual(before, after)
         self.assertEqual(before[0], "")
+
+    def run_with_tool(self, *mods: str) -> Path:
+        """Make the run log with judge-fake-tool on PATH; the judge then runs without it."""
+        tool = self.stubs / "judge-fake-tool"
+        tool.write_text("#!/bin/bash\nexit 0\n")
+        tool.chmod(0o755)
+        log = self.make_log(*mods)
+        tool.unlink()
+        return log
+
+    def put(self, name: str, body: str) -> None:
+        (self.wt / "tests" / f"{name}.py").write_text(body)
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", f"add {name}")
+        self.base = self.git("rev-parse", "HEAD").stdout.strip()
+
+    def test_failed_test_that_skips_in_the_rerun_is_unproven(self) -> None:
+        self.put("test_needs", NEEDS_TOOL)
+        log = self.run_with_tool("test_needs")
+        done = self.judge(str(self.wt), self.base, str(log), str(self.out))
+        self.assertEqual(set(self.verdicts()), set(), self.out.read_text())  # no NOISE, INHERITED or NEW line
+        line = [x for x in self.out.read_text().splitlines() if x.startswith("- UNPROVEN tests.test_needs ")]
+        self.assertEqual(len(line), 1, self.out.read_text())
+        self.assertIn("test_a", line[0])
+        self.assertIn("judge-fake-tool is not on PATH", line[0])
+        self.assertIn("Fix:", line[0])
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
+    def test_failed_test_missing_in_the_rerun_is_unproven(self) -> None:
+        self.put("test_vanish", VANISHES)
+        log = self.run_with_tool("test_vanish")
+        done = self.judge(str(self.wt), self.base, str(log), str(self.out))
+        self.assertIn("- UNPROVEN tests.test_vanish ", self.out.read_text())
+        self.assertIn("did not run", self.out.read_text())
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
+    def test_test_already_skipped_in_the_run_changes_nothing(self) -> None:
+        self.put("test_skipflaky", SKIP_PLUS_FLAKY)
+        log = self.make_log("test_skipflaky")
+        done = self.judge(str(self.wt), self.base, str(log), str(self.out))
+        self.assertIn("- NOISE tests.test_skipflaky alone 3 of 3", self.out.read_text())
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_module_that_fails_without_a_test_name_keeps_the_old_rule(self) -> None:
+        self.put("test_broken_import", IMPORT_ERROR)
+        log = self.make_log("test_broken_import")
+        done = self.judge(str(self.wt), self.base, str(log), str(self.out))
+        self.assertIn("- INHERITED tests.test_broken_import ", self.out.read_text())
+        self.assertNotIn("UNPROVEN", self.out.read_text())
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_bad_arguments_exit_two(self) -> None:
         log = self.make_log("test_ok")

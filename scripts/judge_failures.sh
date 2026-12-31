@@ -9,11 +9,16 @@
 #   NOISE      passed 3 of 3 alone. Say so in the close.
 #   INHERITED  failed alone and also fails at BASE. Name BASE in the close.
 #   NEW        failed alone and passes at BASE, or the test file is not at BASE. The slice broke it: fix it.
+#   UNPROVEN   a test that failed in the run was skipped, or did not run, in a rerun alone or at BASE
+#              (a missing program on PATH, say). That rerun proves nothing. The line names the test, the
+#              skip reason and the fix. A test missing at BASE is not UNPROVEN: a new test is not there.
+#              A module that failed without naming a test (import error, timeout, crash) keeps the rules above.
+#              A test already skipped in the run changes nothing.
 # OUT is Markdown: one line per failed module, then the skips grouped by module and reason.
 #   - NEW tests.test_x alone 0 of 3 base exit=0 output /path/to/the/full/output.txt
 # Work files (the BASE copy, the alone logs, the BASE log) go in OUT.work beside OUT.
 # The worktree is only read. Settings come from run_modules.sh's settings file lookup.
-# Exit: 0 when nothing is NEW, 1 when anything is NEW, 2 for bad arguments.
+# Exit: 0 when nothing is NEW or UNPROVEN, 1 when anything is, 2 for bad arguments.
 set -u
 
 usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -59,12 +64,51 @@ if [ ${#failed[@]} -gt 0 ]; then
   fi
 fi
 
-new=0 lines=()
+failed_tests() {  # failed_tests FILE: ids of the tests that failed in a module's output (not import errors or class setup)
+  sed -n 's/^\(FAIL\|ERROR\): \(test[^ ]*\) (\([^)]*\)).*/\3/p' "$1" 2> /dev/null | sort -u
+}
+
+test_state() {  # test_state FILE ID: "ran", "skipped: REASON" or "absent" for one test in verbose unittest output
+  awk -v id="($2)" 'index($0, id) { s = $0
+      if (s !~ /\.\.\. /) { if ((getline nx) > 0) s = s " " nx }
+      if (match(s, /\.\.\. skipped.*/)) { r = substr(s, RSTART + 12); gsub(/^ *["\x27]?|["\x27]?$/, "", r); print "skipped: " r }
+      else print "ran"
+      found = 1; exit }
+    END { if (!found) print "absent" }' "$1" 2> /dev/null || echo absent
+}
+
+unproven_reason() {  # unproven_reason MODULE: says why a rerun proves nothing, or prints nothing
+  local m=$1 id t st f n
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    t=${id##*.}
+    for n in 1 2 3; do
+      f=$work/alone-$m.log.out/$m.alone$n.txt
+      st=$(test_state "$f" "$id")
+      case $st in
+        skipped:*) echo "test $t skipped in alone run $n (${st#skipped: }). Fix: make what it needs available to the rerun (PATH, a service, an environment variable), then run judge_failures.sh again."; return ;;
+        absent) echo "test $t did not run in alone run $n. Fix: find out why the rerun does not define or collect it (a missing program, a changed environment), then run judge_failures.sh again."; return ;;
+      esac
+    done
+    st=$(test_state "$work/base.log.out/$m.txt" "$id")
+    case $st in
+      skipped:*) echo "test $t skipped at BASE (${st#skipped: }). Fix: make what it needs available at BASE, then run judge_failures.sh again."; return ;;
+    esac
+  done < <(failed_tests "$runlog.out/$m.txt")
+}
+
+new=0 unproven=0 lines=()
 for m in "${failed[@]+"${failed[@]}"}"; do
   "$runner" --alone "$wt" "$m" "$work/alone-$m.log" 3 > /dev/null 2>&1
   p=$(sed -n "s/^$m alone: \([0-9]*\) of 3 passed\$/\1/p" "$work/alone-$m.log" | tail -n 1)
   p=${p:-0}
   b=$(base_exit "$m")
+  why=$(unproven_reason "$m")
+  if [ -n "$why" ]; then
+    unproven=$((unproven + 1))
+    lines+=("- UNPROVEN $m alone $p of 3 base exit=$b output $runlog.out/$m.txt. $why")
+    continue
+  fi
   if [ "$p" -eq 3 ]; then v=NOISE
   elif [ "$b" != absent ] && [ "$b" != 0 ]; then v=INHERITED
   else v=NEW; new=$((new + 1)); fi
@@ -92,5 +136,5 @@ done
 } > "$out"
 
 cat "$out"
-[ "$new" -eq 0 ] || exit 1
+[ "$new" -eq 0 ] && [ "$unproven" -eq 0 ] || exit 1
 exit 0

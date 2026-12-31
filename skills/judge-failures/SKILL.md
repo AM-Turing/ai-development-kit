@@ -18,6 +18,7 @@ BASE is the commit your slice started from. The script reruns each failed module
 - **NEW**: it passes at BASE and fails at HEAD, or the test file is not at BASE. Your slice broke it. Fix it, then run the module again. The slice does not close with a NEW line.
 - **INHERITED**: it fails at BASE too. You did not break it. Name BASE in the close, and do not fix it unless the brief says to.
 - **NOISE**: it passed 3 of 3 alone. Only then may you call it noise. Say it passed 3 of 3 alone.
+- **UNPROVEN**: a test that failed in the run was skipped, or did not run, in a rerun (alone or at BASE), so the rerun proves nothing. The usual cause is a program missing from PATH. The line names the test, the skip reason and what to do. Fix the cause, run the script again, and do not write noise, old or yours until the verdict changes. The script exits 1. A module that failed without naming a test (an import error, a timeout, a crash) is judged by the three rules above. A test that was already skipped in the run changes nothing.
 
 Each line ends with the path to the module's full output. Read that file before you decide what to do.
 
