@@ -15,6 +15,7 @@ A brief says what is new for this slice. Limits, test running, failure judging, 
    - the goal, in one sentence;
    - the base commit, the worktree and the branch;
    - the owned paths, the fence the lane may not leave;
+   - the ticket, if the slice builds one from `.scratch/`: put `FEATURE/NN` on the `Issue:` line, where `tools/ticket_graph.py` looks for it;
    - the contract, numbered, each item testable;
    - extra tests beyond what `tools/affected_tests.sh` lists;
    - the context limit, if it is not the default;

@@ -9,7 +9,7 @@
 
 - Model: planner MODEL EFFORT (set by the launch command). Workers: MODEL for REASON, or "no workers" (default under about 5 files).
 - Where: product PRODUCT, worktree WORKTREE, branch BRANCH from BASE_COMMIT. Owned paths: PATHS. Temp folder $LANE_ROOT/LANE.
-- Issue: ISSUE_IDS, severity, and release (holds VERSION / next release).
+- Issue: ISSUE_IDS (FEATURE/NN for a ticket in .scratch/), severity, and release (holds VERSION / next release).
 - Other products this can affect: NAMES or "none" (see PROJECTS.md).
 
 **Goal (one behavior change):** ONE_SENTENCE.
