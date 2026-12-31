@@ -64,6 +64,25 @@ class Meter(Case):
         self.assertIn("43%", done.stdout)
         self.assertEqual("43", (self.meter / "s1").read_text().strip())
 
+    def test_shows_the_tokens_in_use_not_the_model_window(self) -> None:
+        # The share is of the auto-compact window, so "of 1000K" (the model's whole window) made 44% read as 440K when 172K was in use.
+        done = self.run_py("context_meter.py", {"session_id": "s2", "model": {"display_name": "Opus"},
+                                                "context_window": {"used_percentage": 44, "context_window_size": 1000000,
+                                                                   "current_usage": {"input_tokens": 2, "cache_creation_input_tokens": 10755, "cache_read_input_tokens": 161584}}})
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertIn("44%", done.stdout)
+        self.assertIn("172K", done.stdout)
+        self.assertNotIn("1000K", done.stdout)
+        self.assertEqual("44", (self.meter / "s2").read_text().strip())
+
+    def test_odd_usage_figures_do_not_crash_the_meter(self) -> None:
+        for usage in ({"input_tokens": "many"}, ["x"], "x", 5, {"input_tokens": None}):
+            with self.subTest(usage=usage):
+                done = self.run_py("context_meter.py", {"session_id": "s3", "context_window": {"used_percentage": 10, "current_usage": usage}})
+                self.assertEqual(0, done.returncode, done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertTrue(done.stdout.startswith("ctx"), done.stdout)
+
     def test_no_share_yet_shows_dashes_and_records_nothing(self) -> None:
         done = self.status(None)
         self.assertEqual(0, done.returncode, done.stderr)

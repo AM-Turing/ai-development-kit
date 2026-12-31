@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """context_meter.py - Claude Code status line: shows how full the context is and records it.
 
-Reads the status-line JSON on stdin, prints one line ("ctx 43% of 400K | Opus"), and writes the
+Reads the status-line JSON on stdin, prints one line ("ctx 43% (172K) | Opus"), and writes the
 whole-number share to KIT_METER_DIR/SESSION_ID (default $LANE_ROOT/meter, LANE_ROOT default
 /tmp/agent-lanes), where tools/context_reset_hook.py reads it. Hooks do not receive the context
 share; the status line does.
@@ -41,12 +41,14 @@ def main() -> int:
         data = json.loads(sys.stdin.read() or "{}")
         window = data.get("context_window") or {}
         used = window.get("used_percentage")
-        size = window.get("context_window_size")
+        current = window.get("current_usage") or {}
+        tokens = sum(current.get(key) or 0 for key in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")) if isinstance(current, dict) else 0
         model = (data.get("model") or {}).get("display_name") or ""
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, TypeError):
         print("ctx --")
         return 0
-    size_text = f" of {round(size / 1000)}K" if isinstance(size, (int, float)) and size else ""
+    # The share is of the auto-compact window, not of context_window_size (the model's whole window), so show the tokens in use.
+    size_text = f" ({round(tokens / 1000)}K)" if isinstance(tokens, (int, float)) and tokens else ""
     if not isinstance(used, (int, float)):
         print(f"ctx --{size_text}" + (f" | {model}" if model else ""))
         return 0
