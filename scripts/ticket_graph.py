@@ -499,6 +499,10 @@ def read_log(planning: Path) -> list[Line]:
                 continue
             refs = REFERENCE.findall(line)
             stamp = re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d(?=\s)", line)
+            try:
+                datetime.strptime(stamp.group() if stamp else "", "%Y-%m-%d %H:%M")
+            except ValueError:
+                stamp = None   # no such time: the line is told as unreadable
             m = VALIDATED.search(line[16:]) if stamp else None
             verdict = "unclear"
             formed = not refs or (len(refs) == 1 and m and REFERENCE.fullmatch(m["ref"] or "") and refs[0][2] in ("all", "part"))
@@ -629,7 +633,10 @@ def brief_paths(lines: list[str], git: Git) -> list[str]:
         if name in ("and/or", "e.g", "i.e") or not re.fullmatch(r"[\w.][\w./*\[\]{},-]*", name) or not (
                 "/" in name or re.search(r"\.[A-Za-z]\w{0,9}$", name)):
             continue
-        path = clean_path(name) if not name.startswith("..") else ""
+        try:
+            path = clean_path(name)
+        except BadInput:
+            continue   # outside the product, so no ticket can share it
         if not path:
             continue
         inside = git.files | git.folders

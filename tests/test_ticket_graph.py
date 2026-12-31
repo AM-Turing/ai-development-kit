@@ -645,6 +645,70 @@ class Stories(Fixture):
         self.assertEqual(self.stories(), {})
 
 
+class Cases(Fixture):
+    def test_the_guard_sees_a_write(self):
+        """run_raw compares these hashes around every run of the command, so they must see each kind of change."""
+        self.diamond()
+        seen = {tree_hash(self.top)}
+        for change in (lambda: (self.planning / "LOG.md").write_text("# Log\n\n"), lambda: self.git("branch", "other"),
+                       lambda: (self.top / "tools/__pycache__").mkdir(), lambda: self.git("update-index", "--chmod=+x",
+                                                                                          ".scratch/shop/issues/01-table.md")):
+            change()
+            seen.add(tree_hash(self.top))
+        self.assertEqual(len(seen), 5)
+
+    def test_a_chain_opens_one_ticket_at_a_time(self):
+        for n in range(1, 6):
+            self.issue(f"0{n}-step", ticket(f"0{n}", f"Step {n}", f"0{n - 1}" if n > 1 else "None"))
+        tip = self.commit()
+        for n in range(1, 6):
+            self.assertEqual([k for k, v in self.states().items() if v == "ready"], [f"0{n}"])
+            self.accept(f"shop/0{n}", tip, name=f"S-{n}")
+        self.assertEqual(set(self.states().values()), {"done"})
+
+    def test_a_line_counts_for_its_own_feature_only(self):
+        self.issue("01-a", ticket("01", "Start"), feature="admin")
+        self.issue("02-b", ticket("02", "Next", "01, shop/01"), feature="admin")
+        self.accept("shop/01", self.diamond())
+        got = {t["id"]: t["state"] for t in self.data("--feature", "admin")["tickets"]}
+        self.assertEqual(got, {"admin/01": "ready", "admin/02": "blocked", "shop/01": "done", "shop/02": "ready",
+                               "shop/03": "ready", "shop/04": "blocked"})
+
+    def test_solo_work_keeps_the_log_in_the_product(self):
+        tip = self.diamond()
+        self.write("LOG.md", f"# Log\r\n2026-01-02 10:00 | validated S-1 (shop/01, all) at {tip[:9]}: accepted\r\n")
+        code, out = self.run_raw("--product", "product", "--planning", "product", "--base", "main", "--capacity", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Recommended: shop/02\n", out)
+
+    def test_a_feature_named_in_another_language(self):
+        self.issue("01-a", ticket("01", "注文"), feature="注文 [2]")
+        self.accept("注文 [2]/01", self.commit())
+        got = self.one("注文 [2]/01")
+        self.assertEqual((got["state"], got["notes"]), ("done", []))
+
+    def test_a_title_cannot_color_the_terminal(self):
+        self.issue("01-a", ticket("01", "Red \x1b[31m title"))
+        self.commit()
+        self.assertNotIn("\x1b", self.run_tool()[1])
+
+    def test_one_bad_line_does_not_stop_the_command(self):
+        tip = self.diamond()
+        self.log(f"validated S-1 (shop/01, all) at {tip[:9]}: accepted", when="2026-13-45 10:00")
+        (self.planning / "lanes/a").mkdir(parents=True)
+        (self.planning / "lanes/lanes.conf").write_text("a  dev:a  claude  mid  medium  lanes/a/BRIEF.md  ../wt\n")
+        (self.planning / "lanes/a/BRIEF.md").write_text("Owned paths: `src/../../x.py`, `src/page.py`.\n")
+        self.assertEqual(self.states()["01"], "unknown")
+        self.assertEqual(self.data()["lanes"][0]["paths"], ["src/page.py"])
+
+    def test_a_log_it_cannot_read_is_bad_input(self):
+        self.diamond()
+        (self.planning / "LOG.md").write_bytes(b"\xff\xfe")
+        code, out = self.run_tool()
+        self.assertEqual(code, 2)
+        self.assertIn("LOG.md", out)
+
+
 class SkillText(Fixture):
     """The forms the skills tell an agent to write are the forms this command reads."""
 
