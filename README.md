@@ -328,3 +328,42 @@ When a project teaches you something new, the wrap-up guide has you change the k
 ## About
 
 ai-development-kit is licensed under the MIT License. See [LICENSE](LICENSE) for the terms.
+
+---
+
+## Acknowledgments
+
+This project benefits from the generosity of developers and researchers who have shared their engineering practices, tools and ideas with the community. Several of their projects have directly shaped the AI Development Kit.
+
+### Adapted skills and workflows
+
+- **Matt Pocock — [Skills](https://github.com/mattpocock/skills)**<br>
+  For his work on domain modeling, architecture, requirements gathering, specifications, ticket creation, prototyping and writing effective instructions for AI agents.
+
+- **Jesse Vincent (obra) — [Superpowers](https://github.com/obra/superpowers)**<br>
+  For his disciplined approach to brainstorming, test-driven development, systematic debugging, independent code review, verification, worktrees and skill development.
+
+- **Duncan Rogoff — [Free Skills](https://github.com/duncan-buildroom/freeskills)**<br>
+  For the original bio-writing and goal-prompt workflows that we adapted and extended for this kit.
+
+### Inspiration and engineering practices
+
+- **Affaan Mustafa — [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC)**<br>
+  For ideas that informed our research workflows, skill evaluation, capability inventory, brand voice, article writing and content development.
+
+- **Anthropic — [Agent Skills](https://github.com/anthropics/skills)**<br>
+  For their work on skill creation, behavioral evaluation and improving skill discovery.
+
+- **Addy Osmani — [Agent Skills](https://github.com/addyosmani/agent-skills)**<br>
+  For his work on source-driven and constraint-driven development, which informed our evidence requirements and regression coverage reviews.
+
+- **Lauren Tan — [pstack](https://github.com/cursor/plugins/tree/main/pstack), and [ahmedbenaw’s cross-platform port](https://github.com/ahmedbenaw/pstack)**<br>
+  For engineering workflow ideas and bundle validation practices that informed improvements to our installer.
+
+### Thank you
+
+To these authors, their contributors and everyone who continues to share what they learn about working with AI agents, thank you.
+
+The AI Development Kit builds on that shared knowledge while developing its own approach to portable, evidence-driven, solo and coordinated development.
+
+All upstream projects retain their respective copyrights and licenses. See [Third-party notices](skills/THIRD_PARTY_NOTICES.md) for the original notices and source links.
