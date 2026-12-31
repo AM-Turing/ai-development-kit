@@ -127,6 +127,36 @@ Then omit `--dry-run` to append the guidance once. Use `planning` for a planning
 
 Invoke `to-spec` and `to-tickets` explicitly. The default tracker writes `.scratch/<feature-slug>/spec.md` and numbered files under its `issues/` directory. Edit the target's tracker and labels to change that behavior. Even `--update-tools` preserves those edits. CI selection is independent.
 
+**Picking the next ticket.** When a feature has local tickets, name `coordinate-spec` to learn what can start now. It runs `tools/ticket_graph.py`, estimates the files each ticket would change, checks the ticket against the slice limits and recommends. It starts no lane, writes no brief and accepts nothing. A ticked box is not proof that a ticket is done: only an acceptance line in `LOG.md` counts. Hand each pick to `slice-brief`, or to `docs/templates/task.md` when you work alone. Run it again after each acceptance.
+
+Example: a feature `export` with four tickets, where 02 and 03 wait for 01 and 04 waits for both. Ticket 01 is accepted, and the skill estimates that 02 and 03 both change `src/routes.py`. With two lanes available, the helper prints this:
+
+```text
+$ ticket_graph.py --product product --planning planning --base 42618d5 --feature export --capacity 2 --paths export/02=src/export_page.py,src/routes.py --paths export/03=src/mailer.py,src/routes.py
+Base 42618d5db40a. 4 ticket(s).
+
+Can start now: 2
+  export/02  Export page  [.scratch/export/issues/02-page.md]
+  export/03  Export by email  [.scratch/export/issues/03-mail.md]
+
+Blocked: 1
+  export/04  Export report  [.scratch/export/issues/04-report.md]
+      waits for export/02, which can start now
+      waits for export/03, which can start now
+
+Done: 1
+  export/01  Export table  [.scratch/export/issues/01-table.md]
+      accepted at 42618d5db40a, LOG.md:2
+
+Recommended: export/02
+  not export/03: export/02 has src/routes.py
+
+export has no spec.md, so its stories are not traced.
+There is no lanes/lanes.conf in the planning folder, so no running lane was read.
+```
+
+Both tickets could start, but they share a file, so only one is recommended. Ticket 03 waits until 02 is accepted and in the base. The paths are the skill's estimate, so it says so in its report. The helper is described in [`scripts/README.md`](scripts/README.md).
+
 </details>
 
 ---
