@@ -62,6 +62,26 @@ def report(errs, total_words) -> int:
     return 1 if errs else 0
 
 
+def idle_lanes(text: str) -> list[str]:
+    """An IDLE row in the Lanes table must say what the lane does next ("next:") or why it waits ("hold:").
+    A lane that sits idle after its close is accepted wastes time when nothing asks for its next slice."""
+    heading = re.search(r"^## Lanes[ \t]*$", text, re.M)     # the heading line, not a mention such as --require "## Lanes"
+    section = text[heading.end():].split("\n## ", 1)[0] if heading else ""
+    errs = []
+    for row in section.split("\n"):
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        if len(cells) < 2 or not cells[1].upper().startswith("IDLE"):
+            continue
+        if not re.search(r"\b(next|hold):", cells[1], re.I):
+            errs.append(f"lane {cells[0]} is IDLE with no 'next:' slice and no 'hold:' reason: give it work or say why it waits")
+        elif (re.search(r"hold:[^|]*(\bD-\d+|owner|answer)", cells[1], re.I) and not re.search(r"\bnext:", cells[1], re.I)
+              and not re.search(r"no (other )?item fits", cells[1], re.I)):
+            # A lane held only by a decision should take another remaining item that does not depend on the answer.
+            errs.append(f"lane {cells[0]} is IDLE waiting on a decision: give it another remaining item that does not depend on it, "
+                        "or add 'no item fits:' with why")
+    return errs
+
+
 def check(path, max_words, max_line_words, max_age_hours, required, now=None) -> int:
     t = read(path)
     errs = []
@@ -73,6 +93,7 @@ def check(path, max_words, max_line_words, max_age_hours, required, now=None) ->
     for h in required:
         if h not in t:
             errs.append(f"missing section '{h}'")
+    errs += idle_lanes(t)
     m = UPDATED.search(t)
     if not m:
         errs.append("missing 'Updated: YYYY-MM-DD HH:MM' line")
@@ -90,7 +111,8 @@ def check(path, max_words, max_line_words, max_age_hours, required, now=None) ->
 # line's first field "2026-12-22 13:58 | ...", and a brief header "**Brief 13:58 2026-12-22 for lane ...".
 WRITTEN_AT = [re.compile(r"^Updated: (\d{4}-\d\d-\d\d) (\d\d:\d\d)\b"),
               re.compile(r"^(\d{4}-\d\d-\d\d) (\d\d:\d\d) \|"),
-              re.compile(r"^\**Brief (?P<t>\d\d:\d\d) (?P<d>\d{4}-\d\d-\d\d)\b")]
+              re.compile(r"^\**Brief (?P<t>\d\d:\d\d) (?P<d>\d{4}-\d\d-\d\d)\b"),
+              re.compile(r"^\**Brief (?P<d>\d{4}-\d\d-\d\d) (?P<t>\d\d:\d\d)\b")]   # the date-first form
 SLACK_MINUTES = 0   # a time read from stamp.sh is never ahead of the clock, so any stamp ahead was estimated
 
 

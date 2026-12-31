@@ -4,6 +4,7 @@ Updated: YYYY-MM-DD HH:MM (session N, by the coordinator)
 <!-- What is true now. At most 700 words, no line over 60 words, rewritten fresh, never appended.
      Each fact appears once. A replaced fact moves to LOG.md as one dated line, not "(superseded)".
      Ids and hashes are fine; stories are not.
+     An IDLE lane row says "next: SLICE" or "hold: WHY". A hold on a decision also says "no item fits: WHY".
      Check: python3 tools/ctxbudget.py check STATE.md --require "## Lanes" -->
 
 ## Now

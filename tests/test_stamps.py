@@ -87,6 +87,18 @@ class Stamps(Case):
         f.write_text(f"**Brief {ahead:%H:%M} {ahead:%Y-%m-%d} for lane a: slice X**\n")
         self.assertEqual(1, self.budget("stamps", str(f)).returncode)
 
+    def test_a_future_brief_header_with_the_date_first_fails(self) -> None:
+        # A brief header may put the date before the time; that form must be checked too.
+        ahead = now() + timedelta(minutes=10)
+        f = self.root / "BRIEF.md"
+        f.write_text(f"**Brief {ahead:%Y-%m-%d} {ahead:%H:%M} for lane a: slice X**\n")
+        self.assertEqual(1, self.budget("stamps", str(f)).returncode)
+
+    def test_a_current_brief_header_with_the_date_first_passes(self) -> None:
+        f = self.root / "BRIEF.md"
+        f.write_text(f"**Brief {now():%Y-%m-%d} {now():%H:%M} for lane a: slice X**\n")
+        self.assertEqual(0, self.budget("stamps", str(f)).returncode)
+
     def test_past_and_current_stamps_pass(self) -> None:
         f = self.root / "LOG.md"
         f.write_text(f"{fmt(now() - timedelta(days=3))} | old | p\n{fmt(now())} | this minute | p\n")
@@ -119,6 +131,38 @@ class Stamps(Case):
     def test_check_passes_a_current_updated_line(self) -> None:
         f = self.root / "STATE.md"
         f.write_text(STATE.format(stamp=fmt(now())))
+        done = self.budget("check", str(f), "--require", "## Lanes")
+        self.assertEqual(0, done.returncode, done.stdout)
+
+    # A lane that sits IDLE after its close is accepted wastes time when nothing asks for its next slice.
+    def lanes(self, *rows: str) -> Path:
+        f = self.root / "STATE.md"
+        table = "## Lanes\n| Lane | State |\n| --- | --- |\n" + "".join(f"| {row} |\n" for row in rows)
+        mention = '<!-- Check: python3 tools/ctxbudget.py check STATE.md --require "## Lanes" -->\n'   # as in the real file
+        f.write_text(STATE.format(stamp=fmt(now())).replace("\n\n## Now", "\n" + mention + "\n## Now", 1).replace("## Lanes\n| a |\n", table))
+        return f
+
+    def test_check_refuses_an_idle_lane_with_no_next_slice_and_no_reason(self) -> None:
+        done = self.budget("check", str(self.lanes("a | RUNNING since 21:55", "d | IDLE. S2AR1 ACCEPTED 22:12")), "--require", "## Lanes")
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("lane d is IDLE", done.stdout)
+
+    def test_check_passes_an_idle_lane_that_names_its_next_slice_or_why_it_waits(self) -> None:
+        f = self.lanes("d | IDLE. next: V1 after the review", "e | IDLE. hold: usage plan pauses e first")
+        done = self.budget("check", str(f), "--require", "## Lanes")
+        self.assertEqual(0, done.returncode, done.stdout)
+
+    def test_check_refuses_an_idle_lane_held_only_by_a_decision(self) -> None:
+        f = self.lanes("c | IDLE since 06:06. hold: owner answers at 12:00", "d | IDLE since 05:44. hold: D-163 (A gives it Q28F)")
+        done = self.budget("check", str(f), "--require", "## Lanes")
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("lane c is IDLE", done.stdout)
+        self.assertIn("lane d is IDLE", done.stdout)
+        self.assertIn("another remaining item", done.stdout)
+        self.assertNotIn("(D-1", done.stdout)
+
+    def test_check_passes_a_decision_hold_that_says_why_no_other_item_fits(self) -> None:
+        f = self.lanes("d | IDLE. hold: D-163; no item fits: 13 overlaps lane b, 48 and 51 need the owner")
         done = self.budget("check", str(f), "--require", "## Lanes")
         self.assertEqual(0, done.returncode, done.stdout)
 
