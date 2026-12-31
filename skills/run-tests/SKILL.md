@@ -31,6 +31,7 @@ It prints `tests.test_x alone: P of 3 passed`. A failure is noise only if it pas
 - Never wrap the script in `prlimit`, and never pipe an endless stream into it. It applies its own limits.
 - A module runs in a memory scope, not under the address cap, when its name ends in `_browser`, it is in the memory-scope list, or its test file contains `CHROMIUM`, `real_browser` or `_browser`. The script chooses.
 - Machine settings come from the first file it finds: the one `RUN_MODULES_CONF` names, `run_modules.conf` beside the script, then `~/.config/ai-development-kit/run_modules.conf`. If the script refuses because it finds no settings file, tell the coordinator. Do not edit the script and do not set `RUN_MODULES_NO_SETTINGS=1` yourself.
+- With `TEST_TMP_ROOT` set there, each run gets its own `TMPDIR` under that folder and removes it at the end. A line that says a folder was kept names a program a test left running: end it, then run `tools/test_tmp.sh sweep`.
 - The full gate is a different command. Run it only when the brief names it.
 
 ## Failed or skipped modules
