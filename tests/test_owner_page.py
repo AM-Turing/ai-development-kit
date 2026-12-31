@@ -171,6 +171,30 @@ class OwnerPage(unittest.TestCase):
         res = self.build(spec)
         self.assertEqual(res.returncode, 0, res.stderr)
 
+    def pairs(self, second_after_same_as_second_before: bool) -> dict:
+        """Before 1, After 1, Before 2, After 2. After 1 always equals Before 2 (a step that rightly repeats)."""
+        for name, extra in (("p-b1", b"1"), ("p-a1", b"2"), ("p-b2", b"2"),
+                            ("p-a2", b"2" if second_after_same_as_second_before else b"3")):
+            for size in ("390", "1440"):
+                (self.root / f"{name}-{size}.png").write_bytes(PNG + extra)
+        spec = copy.deepcopy(SPEC)
+        spec["sections"][0]["figures"] = [
+            {"caption": f"{word} {n}", "phone": f"p-{word[0].lower()}{n}-390.png",
+             "desktop": f"p-{word[0].lower()}{n}-1440.png"}
+            for n in (1, 2) for word in ("Before", "After")
+        ]
+        return spec
+
+    def test_after_equal_to_the_next_pairs_before_builds(self) -> None:
+        res = self.build(self.pairs(False))
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_second_pair_with_equal_pictures_is_still_refused(self) -> None:
+        res = self.build(self.pairs(True))
+        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        self.assertIn("p-b2-390.png", res.stderr)
+        self.assertIn("p-a2-390.png", res.stderr)
+
     def test_one_picture_or_words_only_build_as_before(self) -> None:
         self.assertEqual(self.build(SPEC).returncode, 0)
         spec = copy.deepcopy(SPEC)

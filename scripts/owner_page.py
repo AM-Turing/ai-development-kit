@@ -114,7 +114,8 @@ def pct(v: float) -> str:
 
 def check_before_after(sections: list, base: Path) -> None:
     """A figure whose caption starts with Before and one that starts with After, in one section (one change),
-    must not hold the same bytes, phone against phone and desktop against desktop."""
+    must not hold the same bytes, phone against phone and desktop against desktop. Each After is compared only
+    with the Before of its own pair: a new Before after an After starts a new pair."""
     for si, sec in enumerate(sections):
         figs = list_of(sec, "figures", f"sections[{si}].")
         for kind in ("phone", "desktop"):
@@ -124,6 +125,8 @@ def check_before_after(sections: list, base: Path) -> None:
                 name = fig.get(kind)
                 if word not in ("before", "after") or not name:
                     continue
+                if word == "before" and "before" in seen and "after" in seen:
+                    seen = {}  # a new Before after an After starts a new pair
                 other = "after" if word == "before" else "before"
                 if other in seen and (base / seen[other][0]).read_bytes() == (base / name).read_bytes():
                     first, second = (seen[other][0], name) if word == "after" else (name, seen[other][0])
