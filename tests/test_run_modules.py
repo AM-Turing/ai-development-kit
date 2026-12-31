@@ -90,7 +90,10 @@ class RunModules(unittest.TestCase):
         return path
 
     def env(self, **extra: str) -> dict:
-        gone = ("TEST_GUARD", "MEMORY_SCOPE_FILE", "RUN_MODULES_CONF", "RUN_MODULES_NO_SETTINGS", "XDG_CONFIG_HOME")
+        # An outer run_modules.sh exports its own temp-folder settings; the inner run must not see them,
+        # or it makes its own TMPDIR and never meets the fake stray .git these tests build.
+        gone = ("TEST_GUARD", "MEMORY_SCOPE_FILE", "RUN_MODULES_CONF", "RUN_MODULES_NO_SETTINGS", "XDG_CONFIG_HOME",
+                "TEST_TMP_ROOT", "FC_TEST_TMP_RUN", "SRC_DIR")
         base = {k: v for k, v in os.environ.items() if k not in gone}
         base.update(PATH=f"{self.stubs}:{os.environ['PATH']}", CALLS=str(self.calls),
                     RUN_MODULES_CONF=str(self.conf), XDG_CONFIG_HOME=str(self.root / "xdg-empty"),
