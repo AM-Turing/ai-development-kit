@@ -153,7 +153,7 @@ class Stamps(Case):
         self.assertEqual(0, done.returncode, done.stdout)
 
     def test_check_refuses_an_idle_lane_held_only_by_a_decision(self) -> None:
-        f = self.lanes("c | IDLE since 06:06. hold: owner answers at 12:00", "d | IDLE since 05:44. hold: D-163 (A gives it Q28F)")
+        f = self.lanes("c | IDLE since 06:06. hold: owner answers at 12:00", "d | IDLE since 05:44. hold: D-12 (A gives it Q28F)")
         done = self.budget("check", str(f), "--require", "## Lanes")
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn("lane c is IDLE", done.stdout)
@@ -162,7 +162,7 @@ class Stamps(Case):
         self.assertNotIn("(D-1", done.stdout)
 
     def test_check_passes_a_decision_hold_that_says_why_no_other_item_fits(self) -> None:
-        f = self.lanes("d | IDLE. hold: D-163; no item fits: 13 overlaps lane b, 48 and 51 need the owner")
+        f = self.lanes("d | IDLE. hold: D-12; no item fits: 13 overlaps lane b, 48 and 51 need the owner")
         done = self.budget("check", str(f), "--require", "## Lanes")
         self.assertEqual(0, done.returncode, done.stdout)
 
