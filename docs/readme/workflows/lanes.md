@@ -18,6 +18,14 @@ Pick the entry that matches your task. For **Explicit** entries, start the promp
 
 > Use manage-worktrees. Check branch ownership and provision the authorized worktrees.
 
+### The tickets exist and you must choose what starts next
+
+[`coordinate-spec`](../../../skills/coordinate-spec/SKILL.md) · **Explicit**
+
+> Use coordinate-spec. With two lanes, which export tickets can start now, and which share files?
+
+It reads the tickets and the log, then recommends. It starts no lane, accepts nothing and merges nothing. Take its picks to `slice-brief`, and run it again after each accepted slice.
+
 ### A lane needs one bounded assignment
 
 [`slice-brief`](../../../skills/slice-brief/SKILL.md)

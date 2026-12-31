@@ -16,6 +16,14 @@ You can invoke any of these directly. For example, the builder can start with `/
 
 Pick the entry that matches your task. For **Explicit** entries, start the prompt with `/skill-name` in Claude Code or `$skill-name` in Codex. Replace `skill-name` with the linked name.
 
+### Tickets exist and you must pick the next one
+
+[`coordinate-spec`](../../../skills/coordinate-spec/SKILL.md) · **Explicit**
+
+> Use coordinate-spec. I work alone, so use one lane. Which export ticket should I do next?
+
+It recommends one ticket and its paths and starts nothing. Copy the pick into `docs/templates/task.md`, then use `start-slice`.
+
 ### You have a brief
 
 [`start-slice`](../../../skills/start-slice/SKILL.md)
