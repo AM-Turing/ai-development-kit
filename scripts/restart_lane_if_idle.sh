@@ -8,6 +8,7 @@
 #   still shows a usage-limit line -> send "continue", exit 0
 #   idle                           -> clear the context, paste the prompt from a file, press Enter
 #   a stamp ahead of the clock in the prompt or a BRIEF.md it names -> do NOT touch the pane, exit 5
+#   the prompt says "slice ID" and a BRIEF.md it names lacks ID in its first line -> do NOT touch the pane, exit 6
 # Env: CLEAR_CMD (Claude Code and Gemini: /clear; Codex: /new), CLEAR_WAIT seconds (default 10),
 #      START_WAIT seconds (default 5), PANE_LOCK_WAIT (default 60), LANE_ROOT,
 #      TMUX_BIN (tests use a stub), KIT_TZ. PANE_LOCK_HELD is set only by send_when_idle.sh.
@@ -29,6 +30,22 @@ if [ -s "$PROMPT_FILE" ]; then
     echo "$(ts) $P NOT restarted: a stamp is ahead of the clock in $PROMPT_FILE ${briefs[*]}" >> "$LOG"
     echo "Restart refused: fix the stamp with tools/stamp.sh, then restart again." >&2
     exit 5
+  fi
+  # A prompt that says "slice ID" restarts the lane only if the first line of each brief it names
+  # names that slice too (a new brief's header, or a hand-off's "# Result: ID"). A refused brief Write
+  # can leave the old, finished brief in place while the restart in the same batch still runs.
+  # An id starts with a capital or a digit and has a dash (11-B10JE, KIT-PAGES56), so "the start-slice skill" or
+  # "this slice" names none.
+  slice=$(grep -oE '(^|[^-[:alnum:]])slice [A-Z0-9][A-Z0-9]*-[A-Za-z0-9-]*[A-Za-z0-9]' -- "$PROMPT_FILE" | head -n 1 | sed -E 's/.*slice //')
+  if [ -n "$slice" ]; then
+    for b in "${briefs[@]}"; do
+      first=$(grep -m 1 -v '^[[:space:]]*$' -- "$b" 2>/dev/null)
+      if ! printf '%s\n' "$first" | grep -qE "(^|[^A-Za-z0-9-])${slice}([^A-Za-z0-9-]|\$)"; then
+        echo "$(ts) $P NOT restarted: $b does not name slice $slice in its first line" >> "$LOG"
+        echo "Restart refused: the first line of $b does not name slice $slice. Write the brief, check its first line, then restart again." >&2
+        exit 6
+      fi
+    done
   fi
 fi
 pats(){ grep -Ev '^(#|$)' "$here/$1"; }
