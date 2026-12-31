@@ -194,3 +194,39 @@ class Installer(unittest.TestCase):
                     self.assertEqual(rules.count("<!-- kit:agent-docs -->"), 1)
                     self.assertFalse(list(target.rglob("unwanted")))
                     self.assertFalse(list(target.rglob("skill_value.py")))
+
+    def test_coordinate_spec_and_its_helpers_arrive_and_follow_the_update_rules(self):
+        skill = ".agents/skills/coordinate-spec"
+        files = (
+            f"{skill}/SKILL.md",
+            f"{skill}/agents/openai.yaml",
+            "tools/ticket_graph.py",
+            "tools/ticket_evidence.py",
+            "tools/brief_check.py",
+        )
+        for mode in MODES:
+            with self.subTest(mode=mode):
+                target = self.root / mode
+                self.install(mode, "--dry-run")
+                self.assertEqual(list(target.iterdir()), [])
+                self.install(mode)
+                for rel in files:
+                    source = rel.replace(".agents/skills", "skills").replace("tools/", "scripts/")
+                    self.assertEqual((target / rel).read_bytes(), (self.kit / source).read_bytes())
+                helper = subprocess.run(
+                    ["python3", target / "tools/ticket_graph.py", "--help"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(helper.returncode, 0, helper.stderr)
+                for rel in (files[0], files[2]):
+                    (target / rel).write_text("my edit")
+                edited = contents(target)
+                self.install(mode)
+                self.assertEqual(contents(target), edited)  # an ordinary rerun keeps the edit
+                self.install(mode, "--update-tools", "--dry-run")
+                self.assertEqual(contents(target), edited)
+                self.install(mode, "--update-tools")  # the kit owns these two folders
+                for rel in files:
+                    self.assertNotEqual((target / rel).read_text(errors="replace"), "my edit")
