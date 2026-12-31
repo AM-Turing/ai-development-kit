@@ -383,12 +383,14 @@ class Signals(Base):
     def test_a_test_gets_the_default_int_and_quit(self) -> None:
         self.check((), "int=default", "quit=default")
 
-    def test_signals_the_script_was_told_to_ignore_stay_ignored(self) -> None:
-        self.check((signal.SIGINT, signal.SIGQUIT), "int=ignored", "quit=ignored")
+    # KIT-SIGDEFAULT: a start with INT or QUIT ignored (a background start) used to reach the test as ignored.
+    # run_modules.sh now starts itself again with the normal ones, so the test gets the same however it began.
+    def test_signals_the_script_was_told_to_ignore_reach_the_test_as_default(self) -> None:
+        self.check((signal.SIGINT, signal.SIGQUIT), "int=default", "quit=default")
 
-    def test_each_signal_is_kept_on_its_own(self) -> None:
-        self.check((signal.SIGINT,), "int=ignored", "quit=default")
-        self.check((signal.SIGQUIT,), "int=default", "quit=ignored")
+    def test_each_signal_is_reset_on_its_own(self) -> None:
+        self.check((signal.SIGINT,), "int=default", "quit=default")
+        self.check((signal.SIGQUIT,), "int=default", "quit=default")
 
 
 class Make(Base):
