@@ -68,6 +68,12 @@ Pick the entry that matches your task. For **Explicit** entries, start the promp
 
 > Use to-tickets. Publish vertical slices for this spec with their blockers.
 
+### The backlog exists and you need the next ticket
+
+[`coordinate-spec`](../../../skills/coordinate-spec/SKILL.md) · **Explicit**
+
+> Use coordinate-spec. Which export tickets can start now, and which can run at the same time?
+
 ### You only need a Claude goal prompt
 
 [`claude-goal`](../../../skills/claude-goal/SKILL.md) · **Explicit**

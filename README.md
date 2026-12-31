@@ -159,7 +159,7 @@ The inventory reads `SKILL.md`. Each explicit skill pairs Claude Code’s `disab
 | --- | --- |
 | Running slices and lanes | `start-slice`, `slice-brief`, `run-tests`, `judge-failures`, `join-branches`, `merge-batch`, `validate-close`, `outside-review`, `owner-pages`, `owner-report`, `coord-restart`, `decisions`, `manage-worktrees`, `after-action` |
 | Engineering | `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, `codebase-design`, `domain-modeling`, `improve-codebase-architecture`, `prototype` |
-| Specs and planning | `to-spec`, `to-tickets`, `wayfinder`, `handoff`, `claude-goal` |
+| Specs and planning | `to-spec`, `to-tickets`, `coordinate-spec`, `wayfinder`, `handoff`, `claude-goal` |
 | Thinking | `brainstorming`, `grilling`, `grill-me`, `grill-with-docs`, `retro`, `teach` |
 | Research | `research`, `market-research` |
 | Public writing | `brand-voice`, `article-writing`, `content-engine`, `bio-writer` |
