@@ -54,6 +54,17 @@
 # This script never wraps itself in prlimit and never reads from a stream. Needs no network.
 # Exit: 0 all passed, 1 some failed, 2 bad arguments or a missing tool.
 set -u
+# A non-interactive shell that starts this script with & makes it ignore Ctrl-C (SIGINT, SIGQUIT), and every
+# test below inherits that. bash cannot undo it with trap, so start again once with the normal ones: same pid.
+# SIGHUP stays as it is (nohup sets it on purpose). An env older than coreutils 8.31 has no --default-signal.
+if [ -z "${KIT_SIG_FIXED:-}" ] && [ -r "/proc/$$/status" ]; then
+  _ign=$(sed -n 's/^SigIgn:[[:space:]]*//p' "/proc/$$/status")
+  if [ $(( 0x${_ign:-0} & 6 )) -ne 0 ]; then
+    if env --default-signal=INT,QUIT true 2> /dev/null; then KIT_SIG_FIXED=1 exec env --default-signal=INT,QUIT bash "$0" "$@"; fi
+    echo "note: this env cannot reset Ctrl-C (no --default-signal), so tests keep ignoring it; continuing." >&2
+  fi
+fi
+unset KIT_SIG_FIXED _ign
 orig=("$@")
 if [ -f "$(dirname "$(readlink -f "$0")")/test_tmp.sh" ]; then . "$(dirname "$(readlink -f "$0")")/test_tmp.sh"
 else  # a copy of this script alone: fine until TEST_TMP_ROOT is set

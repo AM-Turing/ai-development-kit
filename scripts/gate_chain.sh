@@ -15,6 +15,17 @@
 #
 # Why: anything that must outlive a session runs detached and writes a status file the next session reads first.
 set -u
+# A non-interactive shell that starts this script with & makes it ignore Ctrl-C (SIGINT, SIGQUIT), and every
+# test below inherits that. bash cannot undo it with trap, so start again once with the normal ones: same pid.
+# SIGHUP stays as it is (nohup sets it on purpose). An env older than coreutils 8.31 has no --default-signal.
+if [ -z "${KIT_SIG_FIXED:-}" ] && [ -r "/proc/$$/status" ]; then
+  _ign=$(sed -n 's/^SigIgn:[[:space:]]*//p' "/proc/$$/status")
+  if [ $(( 0x${_ign:-0} & 6 )) -ne 0 ]; then
+    if env --default-signal=INT,QUIT true 2> /dev/null; then KIT_SIG_FIXED=1 exec env --default-signal=INT,QUIT bash "$0" "$@"; fi
+    echo "note: this env cannot reset Ctrl-C (no --default-signal), so tests keep ignoring it; continuing." >&2
+  fi
+fi
+unset KIT_SIG_FIXED _ign
 resume=0
 [ "${1:-}" = --resume ] && { resume=1; shift; }
 if [ $# -lt 2 ]; then echo "usage: gate_chain.sh [--resume] STATUS_FILE GATE_SCRIPT..." >&2; exit 2; fi
