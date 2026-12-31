@@ -645,5 +645,37 @@ class Stories(Fixture):
         self.assertEqual(self.stories(), {})
 
 
+class SkillText(Fixture):
+    """The forms the skills tell an agent to write are the forms this command reads."""
+
+    def skill(self, name: str) -> str:
+        for folder in (KIT / "skills", KIT / ".agents/skills"):
+            if (folder / name / "SKILL.md").exists():
+                return (folder / name / "SKILL.md").read_text(encoding="utf-8")
+        raise FileNotFoundError(name)
+
+    def test_the_acceptance_line_of_both_closing_skills_counts(self):
+        form = "validated SLICE_ID (FEATURE/NN, all|part) at TIP: accepted"
+        tip = self.diamond()
+        for name in ("validate-close", "start-slice"):
+            with self.subTest(skill=name):
+                self.assertIn(form, self.skill(name))
+        self.log(form.replace("SLICE_ID", "S-1").replace("FEATURE/NN", "shop/01").replace("all|part", "all").replace("TIP", tip[:9]))
+        self.assertEqual(self.states()["01"], "done")
+
+    def test_the_ticket_template_is_valid_with_and_without_covers(self):
+        body = self.skill("to-tickets").split("<local-ticket-template>")[1].split("</local-ticket-template>")[0].strip()
+        self.assertIn("**Covers:**", body)
+        self.write(".scratch/shop/spec.md", "# Shop\n\n## User Stories\n\n1. One\n2. Two\n")
+        filled = body.replace("<NN>", "01").replace("<Ticket title>", "Start")
+        filled = "\n".join("**Blocked by:** None (can start immediately)" if line.startswith("**Blocked by:**") else
+                           "**Covers:** 1, 2" if line.startswith("**Covers:**") else line for line in filled.split("\n"))
+        self.issue("01-start", filled + "\n")
+        self.commit()
+        self.assertEqual([s["tickets"] for s in self.data()["stories"]], [["shop/01"], ["shop/01"]])
+        self.issue("01-start", "\n".join(line for line in filled.split("\n") if not line.startswith("**Covers:**")) + "\n")
+        self.assertEqual(self.states(), {"01": "ready"})
+
+
 if __name__ == "__main__":
     unittest.main()

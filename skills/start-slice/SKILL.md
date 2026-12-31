@@ -45,5 +45,5 @@ Do not ask and wait. Record each question with `tools/decisions.py add` (recomme
 1. Commit. Tree clean.
 2. `tools/lane_close.sh LANE SLICE_ID DONE` (or `UNFINISHED` or `HOLD`). Solo work uses lane `solo`.
 3. Write the result packet (`docs/templates/result.md`) at the top of the brief, or in chat when solo. Keep it under 300 words: numbers and file names, no recap of the brief. The coordinator's check fails a longer one.
-4. Solo: rewrite `STATE.md`, add one line to `LOG.md`, run `python3 tools/ctxbudget.py check STATE.md`.
+4. Solo: rewrite `STATE.md`, add one line to `LOG.md`, run `python3 tools/ctxbudget.py check STATE.md`. If the slice builds a local Markdown ticket and its proof holds, use this form: `validated SLICE_ID (FEATURE/NN, all|part) at TIP: accepted`. Write `all` only when every criterion of the ticket is met. As a lane, leave that line to the coordinator.
 5. Stop and wait. Do not start the next slice unasked.
