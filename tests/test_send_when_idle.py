@@ -56,7 +56,8 @@ if [ -s "$d/$pane.enter" ]; then
 fi
 case $cmd in
   display-message) echo "$pane" ;;
-  capture-pane) if [ -e "$d/blank" ]; then :; elif [ -n "$busy" ]; then echo 'Working (2s - esc to interrupt)'; else echo '> '; fi ;;
+  capture-pane) if [ -e "$d/blank" ]; then :
+                elif [ -e "$d/stalled" ]; then printf '%s\n' '  ⎿  API Error: output token maximum' '❯ Send a message to try again' '  ctx 40% (160K)'; elif [ -n "$busy" ]; then echo 'Working (2s - esc to interrupt)'; else echo '> '; fi ;;
   set-buffer) printf '%s' "$text" > "$d/buffer.$buf" ;;
   paste-buffer) echo "$pane paste $(cat "$d/buffer.$buf")$busy" >> "$d/events.txt"; rm -f "$d/buffer.$buf"
                 echo 1 > "$d/$pane.pasted" ;;
@@ -162,6 +163,12 @@ class Senders(unittest.TestCase):
         for run in runs:
             self.ends(run)
         self.assert_one_after_the_other("%1", "first", "second")
+
+    # A stalled pane needs a note: the sender must not take its error text for a dialog.
+    def test_a_pane_that_shows_a_stalled_screen_is_typed_into(self) -> None:
+        (self.root / "stalled").write_text("")
+        self.ends(self.send("s:ONE", "note"))
+        self.assertEqual(["C-u", "paste note", "Enter"], self.events("%1"))
 
     def test_a_run_on_another_pane_does_not_wait(self) -> None:
         holder = self.hold_pane_one()

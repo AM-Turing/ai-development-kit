@@ -194,6 +194,44 @@ class Watch(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assert_reported(self.THREE[:1], done.stdout)
 
+    # On 2026-12-31 a lane stood still for over an hour on an API error. The watcher knew neither text.
+    STALLED = ("● Reading the brief.\n"
+               "  ⎿  API Error: Claude's response exceeded the 32000 output token maximum\n"
+               "────────────────\n❯ Send a message to try again\n────────────────\n"
+               "  ctx 40% (160K) | Sonnet 5.5\n")
+
+    def test_a_stalled_screen_wakes_the_coordinator_with_exit_7(self) -> None:
+        done = self.watch(self.STALLED, "CAP=6")
+        self.assertEqual(7, done.returncode, done.stdout + done.stderr)
+        self.assertIn("32000 output token maximum", done.stdout)
+        self.assertIn("note", done.stdout)
+        self.assertFalse((self.root / "lanes" / "a" / "watcher.pid").exists())
+
+    def test_one_poll_of_a_stalled_screen_is_not_enough(self) -> None:
+        done = self.watch(self.STALLED, "CAP=1")
+        self.assertEqual(4, done.returncode, done.stdout + done.stderr)
+
+    def test_an_error_the_tool_retries_shows_it_is_working(self) -> None:
+        done = self.watch(self.STALLED + "✻ Retrying in 4 seconds… (esc to interrupt)\n", "CAP=6")
+        self.assertEqual(4, done.returncode, done.stdout + done.stderr)
+
+    def test_an_old_error_above_a_later_reply_does_not_count(self) -> None:
+        done = self.watch("  ⎿  API Error: Claude's response exceeded the 32000 output token maximum\n"
+                          "● Sorry, here is the shorter answer.\n❯ \n  ctx 40% (160K)\n", "CAP=6")
+        self.assertEqual(4, done.returncode, done.stdout + done.stderr)
+
+    def test_a_close_still_wins_over_a_stall(self) -> None:
+        self.status("2026-12-31T10:00 START lane=a slice=X",
+                    "2026-12-31T10:30 CLOSE lane=a slice=X state=DONE tip=abc")
+        done = self.watch(self.STALLED, "CAP=6")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+
+    def test_both_status_line_forms_count_for_the_hand_off_line(self) -> None:
+        for line in ("ctx 76% (306K)", "ctx 76% of 1000K"):
+            with self.subTest(line=line):
+                done = self.watch(f"❯ \n  {line} | Opus 5.6\n")
+                self.assertEqual(5, done.returncode, done.stdout + done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

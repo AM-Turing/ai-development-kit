@@ -1,0 +1,6 @@
+# Screen text that means "the last turn ended on an API error and the pane waits for a note".
+# One extended regex per line. Used by watch_lane.sh only. Keep these out of dialog_patterns.txt:
+# send_when_idle.sh and restart_lane_if_idle.sh read that file and would refuse to type into this pane.
+# The first line that matches is the one the watcher reports, so put the error text before the prompt text.
+API Error:
+Send a message to try again

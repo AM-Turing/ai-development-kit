@@ -6,6 +6,7 @@
 #   0 a CLOSE line appeared     3 a dialog or sign-in wall appeared     4 the cap was reached
 #   5 the pane's status line shows context at or over CTX_LIMIT percent (D-175 hand-off line)
 #   6 the pane is gone: tmux cannot find it (a pane that shows nothing is not gone)
+#   7 the pane stands still on an API error (stall_patterns.txt) on two polls in a row; a note restarts it
 # Env: LANE_ROOT (default /tmp/agent-lanes), POLL seconds (default 30), CAP seconds (default 43200),
 #      CTX_LIMIT percent (default 75; re-arm with CTX_LIMIT=101 while a told lane finishes its step),
 #      TMUX_BIN (tests use a stub), KIT_TZ.
@@ -32,6 +33,9 @@ fi
 echo $$ > "$pidfile"
 TM=${TMUX_BIN:-tmux}
 patterns=$(grep -Ev '^(#|$)' "$here/dialog_patterns.txt")
+stalls=$(grep -Ev '^(#|$)' "$here/stall_patterns.txt")
+busy=$(grep -Ev '^(#|$)' "$here/busy_patterns.txt")
+stalled=0
 seen="$root/watcher.seen"
 known=$(tail -n 1 "$seen" 2>/dev/null)
 from=
@@ -64,10 +68,25 @@ while [ "$(date +%s)" -lt "$end" ]; do
     screen=$(printf '%s\n' "$all" | grep -v '^\s*$' | tail -15)
     hit=$(printf '%s\n' "$screen" | grep -E -m1 -e "$patterns" || true)
     if [ -n "$hit" ]; then say "needs a person: $hit"; rm -f -- "$pidfile"; exit 3; fi
-    ctx=$(printf '%s\n' "$screen" | grep -oE 'ctx [0-9]+% of' | tail -n 1 | grep -oE '[0-9]+')
+    ctx=$(printf '%s\n' "$screen" | grep -oE 'ctx [0-9]+%' | tail -n 1 | grep -oE '[0-9]+')
     if [ -n "$ctx" ] && [ "$ctx" -ge "${CTX_LIMIT:-75}" ]; then
       say "context at ${ctx}% (D-175 line ${CTX_LIMIT:-75}%): let it finish the step, then hand off"
       rm -f -- "$pidfile"; exit 5
+    fi
+    # A stalled screen: an API error in the last 8 lines, no reply after it, and no sign of work. A tool
+    # that retries by itself shows it is working, and a stall must hold on two polls in a row.
+    stall=
+    if ! printf '%s\n' "$screen" | tail -6 | grep -Eq -e "$busy"; then
+      last8=$(printf '%s\n' "$screen" | tail -8)
+      at=$(printf '%s\n' "$last8" | grep -nE -e "$stalls" | tail -n 1 | cut -d: -f1)
+      if [ -n "$at" ] && ! printf '%s\n' "$last8" | tail -n +"$((at + 1))" | grep -Eq '^[[:space:]]*(●|⏺)'; then
+        stall=$(printf '%s\n' "$last8" | grep -E -m1 -e "$stalls" | sed 's/^[[:space:]⎿]*//')
+      fi
+    fi
+    if [ -n "$stall" ]; then stalled=$((stalled + 1)); else stalled=0; fi
+    if [ "$stalled" -ge 2 ]; then
+      say "stalled on an error: $stall. A note gets it going again"
+      rm -f -- "$pidfile"; exit 7
     fi
   fi
   sleep "${POLL:-30}"
