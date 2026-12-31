@@ -19,9 +19,7 @@
 #   The multi-line import forms need grep -P; when it is missing, one warning line goes to stderr.
 # Env: SRC_DIR (default src), TESTS_DIR (default tests). Read-only: git diff, grep, ls, sed (as a filter).
 #
-# Why: on a previous project, lists of "also run X" were written by hand and fixed lesson after
-# lesson; each miss became a failed hour-long gate. Every "remember to also run X" rule now
-# becomes one line in affected_rules.txt instead of another sentence in a prompt.
+# Why: each "also run X" rule is one line in affected_rules.txt, not a sentence in a prompt that gets missed.
 set -euo pipefail
 if [ $# -ne 3 ]; then echo "usage: affected_tests.sh WORKTREE BASE TIP" >&2; exit 2; fi
 wt=$1 base=$2 tip=$3

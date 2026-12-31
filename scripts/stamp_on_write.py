@@ -3,8 +3,7 @@
 (brief-*.md, lane-*-BRIEF-*.md), run `ctxbudget.py stamps` on it. A stamp ahead of the clock exits 2, which shows the
 reason to the agent that wrote it. Any other file, or an event it cannot read, exits 0. Standard library only.
 
-Why: on 2026-12-22 brief headers stamped 15:20 were written at 15:05 and lanes read them. The stamp check ran only
-in the planning pre-commit hook, and a lane reads its brief before anything is committed.
+Why: a lane reads its brief before anything is committed, so a stamp ahead of the clock is refused when the file is written.
 """
 from __future__ import annotations
 

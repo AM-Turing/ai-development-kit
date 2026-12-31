@@ -5,8 +5,8 @@
 #   pane_unlock              give it back (the end of the script does too)
 # While the lock is held, start programs with 9>&- so that they cannot keep it after the script ends.
 #
-# Why this way: the lock belongs to the open file (descriptor 9), so the system frees it the moment
-# the script ends, even if it was killed. The empty lock file stays and means nothing by itself.
+# Why: the lock belongs to the open file (descriptor 9), so the system frees it the moment the script ends, even if killed.
+# The empty lock file stays and means nothing by itself.
 # The file is named from tmux's own id for the pane, because one pane goes by several names
 # (%12, dev:lane-a). A machine without flock takes the same lock through Python.
 pane_lock(){

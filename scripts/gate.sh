@@ -23,9 +23,7 @@
 #                    sets it as TMPDIR for every step and removes it when the gate ends, however it ends.
 #                    The exit code does not change. Not set: the gate uses TMPDIR as before. See test_tmp.sh.
 #
-# Why: the gate is the evidence. "It passes" from an agent is a claim; this file's counts and
-# exit code are not. Load-sensitive tests run alone and last because on a previous project most of
-# the 103 failed gates (about 118 gate-hours) came from one or two timing tests on a busy machine.
+# Why: the gate is the evidence: its counts and exit code are facts, "it passes" is a claim. Load-sensitive tests run alone and last so a busy machine does not fail the gate.
 set -u
 sum=${1:?usage: gate.sh SUMMARY_FILE}
 conf=${GATE_CONF:-${TESTS_DIR:-tests}/gate.conf}

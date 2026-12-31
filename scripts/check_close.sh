@@ -8,10 +8,7 @@
 # close names exists, and with --packet, that the result packet at the top of BRIEF exists and is
 # under PACKET_MAX_WORDS words (default 300; a long packet costs every reader and hides the numbers).
 #
-# Why: agents report plausible text, not verified facts. On a previous project, this kind of check
-# caught "pins held" claims that were false, 12 screenshots that never existed, and tests that
-# skipped silently (ECO-D-107). A script does the checking so the strongest model's time goes to
-# reading the diff by hand, where the real defects were found.
+# Why: agents report plausible text, not verified facts, so a script checks the packet and the strongest model reads the diff.
 set -u
 packet= base=
 while :; do

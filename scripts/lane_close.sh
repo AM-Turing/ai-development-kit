@@ -12,17 +12,13 @@
 #
 # With no TIP, the tip and the token count come from the lane's worktree in lanes/lanes.conf
 # (LANES_CONF overrides), wherever the script is run; a lane not in the table uses the current folder.
-# Why: on a previous project two lanes ran this from the planning folder and their close lines carried the
-# planning repo's commit; the corrected close then counted tokens from the wrong close, one minute.
+# Why: a close line carries the lane's own tip and token count, wherever the script is run from.
 # Exception: with no TIP, when the current folder is a linked git worktree that is not the lane's,
 # that worktree's HEAD and sessions are used, and one line on stderr names it. A slice built in its own
 # worktree (a planning slice) closes with its own tip. Run from the lane's worktree, or with a TIP: no change.
 # `lane_close.sh --since-only LANE` prints the time the token count starts from (for tests).
 #
-# Why: on a previous project, watchers missed lane closes eight times (about 19 hours of idle
-# lanes) because they searched free text for "done" or "HOLD": wrapped lines, a heading without
-# "done", the word HOLD inside code. One fixed line ends that. The token fields make the cost of
-# each slice visible the next morning instead of at the end of the month.
+# Why: watchers read one fixed line, never free text, so a wrapped line or the word HOLD inside code cannot hide a close; the token fields show each slice's cost the next morning.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 started(){ grep -E '^[0-9T:-]+ START ' "${LANE_ROOT:-/tmp/agent-lanes}/$1/status.log" 2>/dev/null | tail -n 1 | grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}' || true; }

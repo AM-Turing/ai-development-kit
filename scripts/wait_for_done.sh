@@ -3,8 +3,7 @@
 # Token-free wait for a sentinel line in a file, or for a process to end.
 # Exits 0 when REGEX appears in FILE, 3 if PID ends first without it, 4 at the cap (default 2400 s).
 #
-# Why: wait on a machine-written signal (a fixed line, a file, a PID, an exit code), never on a
-# process-name match or on prose. pgrep -f matches its own shell, so this never uses it.
+# Why: wait on a machine-written signal (a fixed line, a file, a PID, an exit code), never on a process-name match or prose; pgrep -f matches its own shell.
 set -u
 if [ $# -lt 2 ]; then echo "usage: wait_for_done.sh FILE REGEX [CAP_SECONDS] [PID]" >&2; exit 2; fi
 F="$1"; RE="$2"; CAP="${3:-2400}"; PID="${4:-}"

@@ -12,9 +12,7 @@
 #   [ -x "$check" ] || exit 0
 #   exec "$check" "$1"
 #
-# Why: on 2026-12-22 three lane commits in one day went in with an old message file's text (git commit -F
-# reused a stale file), and history cannot be rewritten without the owner. A rule in a brief did not stop
-# it; a check at commit time and at close does.
+# Why: a commit never reuses an old message file's text, because history cannot be rewritten without the owner.
 set -u
 exempt() { case $1 in "Merge "*|"Revert "*|"fixup! "*|"squash! "*|"amend! "*) return 0 ;; esac; return 1; }
 # earlier REV SUBJECT: prints the short hash of the newest commit reachable from REV with that subject.

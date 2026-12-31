@@ -19,8 +19,7 @@ Install, in Claude Code settings:
   "hooks": {"PostToolUse": [{"hooks": [{"type": "command",
     "command": "python3 -I /ABS/PATH/tools/context_reset_hook.py --coordinator-pane SESSION:WINDOW"}]}]}
 
-Why: on 2026-12-22 the coordinator ran past its restart point to compaction; the rule lived in
-a decision and nothing measured it. Standard library only.
+Why: a restart rule that lives only in a decision is not measured, so the hook measures it. Standard library only.
 """
 from __future__ import annotations
 

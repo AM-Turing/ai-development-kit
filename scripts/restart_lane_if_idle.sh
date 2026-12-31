@@ -12,12 +12,10 @@
 #      START_WAIT seconds (default 5), PANE_LOCK_WAIT (default 60), LANE_ROOT,
 #      TMUX_BIN (tests use a stub), KIT_TZ. PANE_LOCK_HELD is set only by send_when_idle.sh.
 #
-# Why: typing into a pane with a permission dialog open answers that dialog for you. Prompts sent
-# as quoted strings broke on apostrophes and sometimes never arrived, so the prompt goes through a
-# tmux buffer, and Enter is retried once if the pane did not start working. A lane reads its brief at
-# restart, before anything is committed, so the stamp check runs here too (2026-12-22: briefs stamped
-# 15:20 were written at 15:05 and read by lanes). It holds the pane's lock (pane_lock.sh) while it
-# types, as send_when_idle.sh does, so two prompts never run together in one input box.
+# Why: typing into a pane with a permission dialog open answers that dialog for you.
+# The prompt goes through a tmux buffer, not a quoted string, and Enter is retried once if the pane did not start working.
+# A lane reads its brief at restart, before anything is committed, so the stamp check runs here too.
+# It holds the pane's lock (pane_lock.sh) while it types, as send_when_idle.sh does, so two prompts never run together in one input box.
 set -u
 if [ $# -ne 3 ]; then echo "usage: restart_lane_if_idle.sh TMUX_PANE PROMPT_FILE LOG_FILE" >&2; exit 2; fi
 P="$1"; PROMPT_FILE="$2"; LOG="$3"; TM="${TMUX_BIN:-tmux}"

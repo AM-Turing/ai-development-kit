@@ -13,8 +13,7 @@
 # "waiting" line naming the other run to the shared status file, waits, and only then moves the
 # old status and summaries to *.prev and starts.
 #
-# Why: anything that must outlive a session runs detached and writes a status file the next
-# session reads first. On a previous project, a planner waited 75 minutes on a signal that never came.
+# Why: anything that must outlive a session runs detached and writes a status file the next session reads first.
 set -u
 resume=0
 [ "${1:-}" = --resume ] && { resume=1; shift; }

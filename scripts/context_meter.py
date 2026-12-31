@@ -9,7 +9,7 @@ share; the status line does.
 Install, in Claude Code settings:
   "statusLine": {"type": "command", "command": "python3 -I /ABS/PATH/tools/context_meter.py"}
 
-Why: on 2026-12-22 the coordinator ran past its restart point to compaction; no tool measured it.
+Why: a coordinator that nothing measures runs past its restart point into compaction.
 Never fails: a status line that errors shows nothing, so bad input prints "ctx --" and exits 0.
 Standard library only.
 """

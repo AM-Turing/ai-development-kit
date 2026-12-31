@@ -10,10 +10,7 @@ Everything else is allowed: grep, head, tail, sed -n 'A,Bp', and a read with an 
 Large means over KIT_READ_MAX_KB kilobytes (default 256, about 64k tokens).
 Exit 2 blocks and stderr is the reason; exit 0 allows. Any error inside the hook allows the call.
 
-Why: every token an agent reads is paid for, and a 1M-token context makes it easy to read far more
-than the task needs. On a previous project, single planning files grew past 1.5 MB (about 400k
-tokens each), and "read the log only by grep" was a sentence agents did not always follow. Search
-first, then read the part you need.
+Why: every token an agent reads is paid for, so a large file is searched first and read by range.
 """
 from __future__ import annotations
 

@@ -80,3 +80,22 @@ One line per change: date, the project that taught it, what changed in the kit, 
 - 2026-12-30, kit installer review inspired by pstack's bundle checks: both modes now stop before copying if a directory listing fails. Managed trees skip dependency, Git and cache directories. Regression tests compare installed files with source and protect project edits during refresh.
 - 2026-12-30, ForgeCommand: `run_modules.sh` and `gate.sh` can keep each run's temp files in one folder of its own under `TEST_TMP_ROOT`, removed once nothing from the run holds it; `test_tmp.sh sweep` clears dead runs' folders and names what is left. Why: test folders piled up in /tmp (about 62,000), and a folder outside /tmp has no restart to empty it. Off until the setting is made. Tests in `tests/test_test_tmp.py`.
 - 2026-12-30, ForgeCommand: the kit now bundles the `humanizer` skill, but the coordination workflow still said it did not, and neither the README's skill list nor any workflow named it. The coordination and marketing workflows, the marketing chart and the README now do. `tests/test_skill_invocation.py` fails when a skill has no workflow entry or is missing from the README's list. The README no longer states a skill count, which had gone stale. The skill's description is on one line now, as `skill_inventory.py` requires; its words are the same.
+- 2026-12-30, ForgeCommand: each script header now keeps one "Why:" line that states the rule it protects, in the present tense. The stories behind them moved here (comments only; no code line changed). Scripts that print their docstring in `--help` keep it as written.
+  - `lane_close.sh`: two lanes ran it from the planning folder, their close lines carried the planning repo's commit, and the corrected close counted tokens from the wrong START.
+  - `lane_close.sh`: watchers missed lane closes eight times (about 19 hours of idle lanes) by searching free text for "done" or "HOLD".
+  - `affected_tests.sh`: hand-written "also run X" lists were fixed lesson after lesson, and each miss cost a failed hour-long gate.
+  - `block_bash_patterns.py`: the same shell mistakes recurred though written down; here-docs and `sed -i` alone broke at least six times.
+  - `block_large_reads.py`: single planning files passed 1.5 MB (about 400k tokens each) while "read the log only by grep" was a sentence.
+  - `check_close.sh`: the check caught false "pins held" claims, 12 screenshots that never existed and silently skipped tests (ECO-D-107).
+  - `commit_msg_check.sh`: on 2026-12-22 three lane commits in one day reused an old message file's text.
+  - `context_meter.py`, `context_reset_hook.py`, `coord_reset.sh`: on 2026-12-22 the coordinator ran past its restart point to compaction.
+  - `gate_chain.sh`: a planner waited 75 minutes on a signal that never came.
+  - `gate.sh`: most of 103 failed gates (about 118 gate-hours) came from one or two timing tests on a busy machine.
+  - `lane_rm.sh`: six overnight stalls (9 to 30 hours each) came from a deletion guard asking a sleeping person about `rm $VAR`.
+  - `planning_precommit.sh`: on 2026-12-22 a coordinator committed STATE.md over its word budget, because the failed check did not stop the commit, and wrote stamps ahead of the clock several times.
+  - `restart_at_reset.sh`: a 5-hour window stopped four lanes at 7:55 PM, reset at 10:50 PM, and nothing restarted them until 7 AM (about 11 hours).
+  - `restart_lane_if_idle.sh`: prompts sent as quoted strings broke on apostrophes and sometimes never arrived, so they go through a tmux buffer.
+  - `restart_lane_if_idle.sh`, `stamp_on_write.py`, `stamp.sh`: on 2026-12-22 briefs stamped 15:20 were written at 15:05 and read by lanes, and a coordinator wrote stamps up to six minutes ahead of the clock.
+  - `send_when_idle.sh`: on 2026-12-25 two senders saw one pane go idle together and their prompts ran together in one input box.
+  - `watch_lane.sh`: on 2026-12-23 a close landed between a watcher's exit and its re-arm and the lane sat idle 50 minutes.
+  - `watch_lane.sh`: on 2026-12-25 three closes landed in one minute, the watcher printed one, and two verdicts sat unread for 20 minutes.

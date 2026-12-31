@@ -9,8 +9,7 @@
 #   [ -x "$check" ] || exit 0
 #   exec "$check"
 #
-# Why: on 2026-12-22 a coordinator committed STATE.md over its word budget once (the check ran, but its
-# failure did not stop the commit) and wrote stamps ahead of the clock several times.
+# Why: a failed check must stop the commit, so STATE.md over its word budget or a stamp ahead of the clock never lands.
 set -u
 top=$(git rev-parse --show-toplevel) || exit 1
 cd "$top" || exit 1

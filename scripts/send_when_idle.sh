@@ -13,7 +13,7 @@
 # Why: typing into a busy pane interleaves with the agent's own output, and typing into a pane with a
 # permission dialog open answers that dialog for you.
 # Only one sender types into a pane at a time (pane_lock.sh). Two senders that wait on one pane see
-# it go idle at the same moment, and their prompts would run together in one input box (2026-12-25).
+# it go idle at the same moment, and their prompts would run together in one input box.
 # So a sender takes the pane's lock, looks at the pane again, types, and keeps the lock START_WAIT
 # seconds after the Enter, until the agent shows it is working and the next sender can see that.
 set -u

@@ -11,8 +11,7 @@
 # reset.armed 90 seconds after the restart. PANE defaults to KIT_COORDINATOR_PANE, then $TMUX_PANE.
 # KIT_RESET_DRY=1 prints the waiter command instead of starting it (tests).
 #
-# Why: on 2026-12-22 the coordinator ran past its restart point to compaction. A reset that clears
-# the session before the handoff is written loses the work in flight, so the reset checks it first.
+# Why: a reset that clears the session before the handoff is written loses the work in flight, so the reset checks the handoff first.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "${1:-}" = --run ]; then

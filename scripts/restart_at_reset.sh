@@ -6,9 +6,7 @@
 # Env: MARGIN_MIN minutes after the reset (default 3), DRY_RUN=1 prints the command only, KIT_TZ.
 # The timer runs COMMAND in the current folder, with KIT_TZ, LANE_ROOT, CLEAR_CMD and PATH as set now.
 #
-# Why: on a previous project, the 5-hour window stopped all four lanes at 7:55 PM, reset at 10:50 PM,
-# and nothing restarted them until 7 AM: about 11 hours lost. A session cannot wake itself; a
-# timer outside the session can. Every "later" goes on an external timer.
+# Why: a session cannot wake itself, so every "later" goes on a timer outside the session.
 # Tip: run `loginctl enable-linger "$USER"` once so user timers fire while you are logged out.
 set -u
 if [ $# -lt 2 ]; then echo "usage: restart_at_reset.sh RESET_TIME COMMAND [ARGS...]" >&2; exit 2; fi

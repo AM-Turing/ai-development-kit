@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Shell-habit guard for AI coding agents. One script serves Claude Code, Codex CLI and Gemini CLI.
 
-Why: on a previous project, the same shell mistakes were made over and over even though the rules
-were written down (here-docs and `sed -i` alone broke at least six times). A rule kept as a
-sentence gets broken; a rule enforced by a hook does not. This hook blocks the shapes that are
-always wrong and tells the agent what to do instead, on the spot.
+Why: a shell rule kept as a sentence gets broken again, so the hook blocks the shapes that are always wrong and says what to do instead.
 
 How each tool calls it (all send one JSON object on stdin; exit 2 blocks and stderr is the reason):
     Claude Code  PreToolUse  tool_name "Bash"              tool_input.command

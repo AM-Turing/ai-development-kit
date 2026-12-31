@@ -10,14 +10,11 @@
 #      CTX_LIMIT percent (default 75; re-arm with CTX_LIMIT=101 while a told lane finishes its step),
 #      TMUX_BIN (tests use a stub), KIT_TZ.
 #
-# Why: an agent session is asleep unless something prompts it, and an agent used as a timer burns
-# tokens. On a previous project, this kind of polling was used with small shell watchers.
-# This one also records its PID, so re-arming kills the old watcher by number, never by pattern.
-# A CLOSE written before the arm and not yet reported by a watcher is
-# reported at once: on 2026-12-23 a close landed between a watcher's exit and its re-arm and the lane
-# sat idle 50 minutes. The last reported CLOSE is kept in watcher.seen so a re-arm never repeats it.
-# Every CLOSE line not yet reported is printed, one message each, oldest first: on 2026-12-25 three closes
-# landed in one minute, the watcher printed one of them, and two verdicts sat unread for 20 minutes.
+# Why: an agent session is asleep unless something prompts it, and an agent used as a timer burns tokens, so a shell watcher waits instead.
+# It records its PID, so re-arming kills the old watcher by number, never by pattern.
+# A CLOSE written before the arm and not yet reported by a watcher is reported at once.
+# The last reported CLOSE is kept in watcher.seen so a re-arm never repeats it.
+# Every CLOSE line not yet reported is printed, one message each, oldest first.
 # When armed, it starts after the CLOSE named in watcher.seen; if that file is empty or names a line the
 # log does not have, it starts after the lane's last START.
 set -u

@@ -2,8 +2,7 @@
 # preflight.sh - checks this Linux machine has what the kit needs before you trust it with a night.
 # Prints OK / WARN / FAIL per item and exits 1 on any FAIL.
 #
-# Why: test every unattended tool unattended once before relying on it. A missing tool found at
-# 2 AM costs the whole night; found now, it costs a minute.
+# Why: every unattended tool is tested once, unattended, before anything relies on it.
 set -u
 USER=${USER:-$(id -un)}
 fail=0
