@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -432,6 +433,29 @@ class Done(Fixture):
         got = self.one("shop/01")
         self.assertEqual((got["state"], got["base_that_works"]), ("accepted-not-in-base", None))
         self.assertIn("012345678 is not a commit in the product", " ".join(got["reasons"]))
+
+    def test_the_report_writes_one_commit_one_way(self):
+        """In a trial, readers took 904e8f774 and 904e8f7741c9 in one report for two commits."""
+        base = self.diamond()
+        self.git("switch", "-q", "-c", "lane")
+        tip = self.commit("the table")
+        self.log(f"validated S-1 (shop/01, part) at {tip[:7]}: accepted")
+        self.accept("shop/01", tip, name="S-2")   # the same commit, two characters longer
+        out = self.run_tool(base=base)[1]
+        self.assertEqual(set(re.findall(r"\b[0-9a-f]{7,64}\b", out)), {base[:12], tip[:12]}, out)
+        self.assertIn(f"accepted at {tip[:12]}, LOG.md:3", out)
+        self.assertIn(f"      {tip[:12]} is not in the base. Base {tip[:12]} has it.", out)
+        got = self.one("shop/01", base=base)      # --json keeps its values
+        self.assertEqual([e["commit"] for e in got["evidence"]], [tip[:7], tip[:9]])
+        self.assertEqual(got["reasons"], [f"{tip[:7]}, {tip[:9]} is not in the base. Base {tip[:12]} has it."])
+
+    def test_the_report_keeps_an_unknown_commit_as_the_log_wrote_it(self):
+        self.diamond()
+        self.log("validated S-1 (shop/01, all) at 0123456789abcdef: accepted")
+        out = self.run_tool()[1]
+        self.assertIn("accepted at 0123456789abcdef, LOG.md:2", out)
+        self.assertIn("      0123456789abcdef is not a commit in the product", out)
+        self.assertIn("012345678 is not a commit in the product", " ".join(self.one("shop/01")["reasons"]))
 
     def test_lines_moved_to_the_archive_still_count(self):
         tip = self.diamond()

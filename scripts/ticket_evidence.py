@@ -42,8 +42,9 @@ def same(text: str) -> str:
 class Git:
     """Read-only git in the product repository: no index refresh, no fetch, no settings from a calling hook."""
 
-    def __init__(self, root: Path, base: str):
+    def __init__(self, root: Path, base: str, as_logged: bool = False):
         self.root = root
+        self.as_logged = as_logged   # --json: commits as the log has them, not as the report shows them
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k.startswith("GIT_CONFIG_")}
         self.env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0",
                         GIT_LITERAL_PATHSPECS="1", LC_ALL="C")
@@ -73,6 +74,13 @@ class Git:
         """The commit a log line names. A branch that happens to have that name does not count."""
         full = self.commit(short)
         return full if full and full.startswith(short) else None
+
+    def shown(self, tips: list[str]) -> str:
+        """These commits for the reader: 12 characters each, like the base, so one commit is never read as two.
+        A commit the product does not have stays as the log wrote it."""
+        if self.as_logged:
+            return ", ".join(t[:9] for t in tips)
+        return ", ".join(dict.fromkeys((self.tip(t) or "")[:12] or t for t in tips))
 
     def has(self, commit: str, tip: str) -> bool:
         return self.run("merge-base", "--is-ancestor", tip, commit) is not None
@@ -157,10 +165,10 @@ def outside(git: Git, tips: list[str]) -> str:
     """Accepted commits the base does not have, and the base that would."""
     gone = [t for t in tips if git.tip(t) is None]
     if gone:
-        return (f"{', '.join(t[:9] for t in gone)} is not a commit in the product. If it was amended, validate the slice "
+        return (f"{git.shown(gone)} is not a commit in the product. If it was amended, validate the slice "
                 "again at the new commit.")
     better = git.holds_all(tips)
-    names = ", ".join(t[:9] for t in tips)
+    names = git.shown(tips)
     return (f"{names} is not in the base. Base {better[:12]} has it." if better else
             f"{names} is not in the base, and no single commit has both. Join them first (join-branches).")
 

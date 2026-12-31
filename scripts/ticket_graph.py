@@ -564,7 +564,7 @@ def analyze(o: argparse.Namespace) -> dict:
         raise BadInput(f"--capacity {o.capacity}: give the most lanes that may run at one time, 1 or more.")
     check_tracker(product)
     tickets = Tickets(product, read_labels(product))
-    git = Git(product, o.base)
+    git = Git(product, o.base, as_logged=o.json)
     chosen = tickets.select(o.feature)
     if tickets.problems:
         return {"valid": False, "problems": [{"kind": p.kind, "files": p.files, "message": p.message, "chain": p.chain}
@@ -603,8 +603,8 @@ def analyze(o: argparse.Namespace) -> dict:
         "tickets": [{
             "id": t.id, "title": t.title, "file": t.file, "status": t.status, "state": t.state,
             "blocked_by": [ids[b] for b in t.blockers], "reasons": t.reasons, "notes": t.notes, "base_that_works": t.better,
-            "evidence": [{"where": e.where, "time": e.time, "slice": e.slice.upper(), "scope": e.scope, "commit": e.tip,
-                          "verdict": e.verdict} for e in t.evidence],
+            "evidence": [{"where": e.where, "time": e.time, "slice": e.slice.upper(), "scope": e.scope,
+                          "commit": e.tip if o.json else git.shown([e.tip]), "verdict": e.verdict} for e in t.evidence],
             "criteria": {"total": len(t.criteria), "ticked": t.ticked}, "paths": paths.get(t.key)} for t in chosen],
         "recommended": picks, "not_recommended": [{"id": i, "reason": why} for i, why in left],
         "lanes": [{"lane": x.name, "brief": x.where, "slice": x.slice, "busy": x.busy, "paths": x.paths if x.holds else [],
@@ -636,7 +636,7 @@ def report(d: dict) -> str:
             out.append(f"  {t['id']}  {t['title']}  [{t['file']}]")
             if state in ("done", "accepted-not-in-base"):
                 last = t["evidence"][-1]
-                out.append(f"      accepted at {last['commit'][:9]}, {last['where']}")
+                out.append(f"      accepted at {last['commit']}, {last['where']}")
             out += [f"      {text}" for text in t["reasons"] + t["notes"]]
             if state != "done" and t["criteria"]["ticked"]:
                 out.append(f"      {t['criteria']['ticked']} of {t['criteria']['total']} boxes are ticked. A box is not proof")
