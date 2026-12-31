@@ -41,6 +41,17 @@ class Invocation(unittest.TestCase):
                     with self.subTest(guide=guide.name, name=name):
                         self.assertEqual("**Explicit**" in line, explicit(name))
         self.assertTrue(examples)
+        kit = {entry.parent.name for entry in (KIT / "skills").glob("*/SKILL.md")}
+        self.assertEqual(kit, examples, "Give every skill an entry in docs/readme/workflows")
+
+    def test_readme_lists_every_skill_once(self):
+        section = (KIT / "README.md").read_text(encoding="utf-8").split("| Kind | Skills |", 1)[1]
+        listed = []
+        for line in section.splitlines()[2:]:
+            if not line.startswith("|"):
+                break
+            listed += re.findall(r"`([\w-]+)`", line)
+        self.assertEqual(sorted(listed), sorted(entry.parent.name for entry in (KIT / "skills").glob("*/SKILL.md")))
 
     def test_codex_and_claude_agree_in_source_and_both_installs(self):
         import subprocess

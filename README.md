@@ -35,7 +35,7 @@ So the kit ships each lesson as something that runs, plus a short explanation of
 - guides for setup, daily work, weekly upkeep and wrap-up;
 - `AGENTS.md`, `STATE.md` and packet templates for a product repository and for a planning repository;
 - tools that block shell habits that are always wrong, keep state files small, record decisions, run tests under memory limits and write the close line of each slice;
-- 42 skills that your agent loads by name; and
+- [skills](#skills) that your agent loads by name; and
 - settings for Claude Code, Codex, Gemini CLI and local models.
 
 The tools use only Python's standard library, bash, git, tmux and systemd, and the research and writing skills work offline.
@@ -163,6 +163,7 @@ The inventory reads `SKILL.md`. Each explicit skill pairs Claude Code’s `disab
 | Thinking | `brainstorming`, `grilling`, `grill-me`, `grill-with-docs`, `retro`, `teach` |
 | Research | `research`, `market-research` |
 | Public writing | `brand-voice`, `article-writing`, `content-engine`, `bio-writer` |
+| Editing | `humanizer` |
 | Writing skills and rules | `writing-skills`, `writing-for-agents` |
 
 <details>
@@ -185,6 +186,7 @@ Use `research` for cited factual questions. It works inline with local material.
 | Write or edit one article, tutorial or standalone newsletter | `article-writing` |
 | Adapt an approved asset for a feed, email, video or calendar | `content-engine` |
 | Write a profile bio or headline | `bio-writer` |
+| Edit a finished draft that sounds like AI | `humanizer` |
 
 Example request: "Use content-engine offline. Turn this approved release note into a LinkedIn draft for operators and an email teaser for managers. Keep the pilot limits in both. Return drafts only."
 

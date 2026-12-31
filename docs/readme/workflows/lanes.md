@@ -6,7 +6,7 @@ Use a coordinator when separate workers own different parts of a change. Each wo
 
 <p align="center"><a href="lanes.svg"><img src="lanes.svg" width="480" alt="Assign worktrees to lanes. Does the close hold up? Missing evidence → Hold the slice. Validated tip → Check authority. Only with merge authority → merge-batch."/></a></p>
 
-A join stays off main. Hold any unmet check or approval, including required editorial review. The kit references `humanizer` but does not bundle it. Visible changes need owner approval. Merge authority and push authority are separate.
+A join stays off main. Hold any unmet check or approval, including required editorial review. Use `humanizer` for new text people will read, and say so in the close. Visible changes need owner approval. Merge authority and push authority are separate.
 
 ## Choose a skill
 
@@ -29,6 +29,12 @@ Pick the entry that matches your task. For **Explicit** entries, start the promp
 [`decisions`](../../../skills/decisions/SKILL.md)
 
 > Use decisions. Record the open retention question and keep unrelated work moving.
+
+### A slice adds or changes words people will read
+
+[`humanizer`](../../../skills/humanizer/SKILL.md)
+
+> Use humanizer. Edit the new export error messages. Keep every command and number exactly as it is.
 
 ### The owner will see a change
 

@@ -4,7 +4,7 @@
 
 Choose the speaker, audience and channel. Use only cleared sources. A voice profile is optional and supplies style guidance only.
 
-<p align="center"><a href="writing.svg"><img src="writing.svg" width="480" alt="Choose speaker and audience. Which draft do you need? One article → article-writing. Several channels → content-engine. Before returning any draft → Check claims and permissions."/></a></p>
+<p align="center"><a href="writing.svg"><img src="writing.svg" width="480" alt="Choose speaker and audience. Which draft do you need? One article → article-writing. Several channels → content-engine. Before returning any draft → Check claims and permissions. Edit with humanizer, then recheck facts."/></a></p>
 
 Choose the deliverable directly. Without a profile, use plain language. Check claims, quotation and attribution permissions separately. Keep review notes separate from the copy. Drafting grants no account access or publication authority and cannot certify editorial review.
 
@@ -35,5 +35,11 @@ Pick the entry that matches your task. For **Explicit** entries, start the promp
 [`bio-writer`](../../../skills/bio-writer/SKILL.md) · **Explicit**
 
 > Use bio-writer. Write a short company bio using only these verified facts.
+
+### You have a draft that sounds like AI
+
+[`humanizer`](../../../skills/humanizer/SKILL.md)
+
+> Use humanizer. Edit this tutorial so it sounds like me. Keep the facts and quotes as they are.
 
 [Back to all six workflows](../../../README.md#skill-workflow)
