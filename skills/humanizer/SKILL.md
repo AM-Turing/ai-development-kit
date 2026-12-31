@@ -77,7 +77,7 @@ Check 1 to 5 first. Any can be deliberate. *Weak*: act only if the passage has o
 **Inflation**
 
 12. Clusters of AI words ("crucial", "delve", "robust", "showcase"): give the detail. Keep precise terms and the writer's own words. *Weak.*
-13. Inflated significance (milestones, sweeping trends, imagined reactions): end on the result. Keep real plans, awards, and judgments.
+13. Inflated significance (milestones, sweeping trends, an imagined reaction such as "You feel it on a Tuesday afternoon when someone's waiting for a file"): end on the result. Keep real plans, awards, judgments, and experiences the writer recounts.
 14. Vague links ("associated with"): name the relationship if you know it. Keep a study's association.
 15. Shallow -ing phrases ("underscoring strong execution"): cut unsupported interpretation. Keep an actual consequence.
 16. Sales language ("breathtaking"): say what the reader will find. Keep a pitch's offer and enthusiasm.
