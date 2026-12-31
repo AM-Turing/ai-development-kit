@@ -4,7 +4,7 @@
 
 Which problem should a new export feature solve? Start with the first decision you still need to make.
 
-<p align="center"><a href="plan.svg"><img src="plan.svg" width="480" alt="Explore the options. What still needs work? Open questions → grill-me. Unclear design → prototype. Once the plan is settled → to-spec."/></a></p>
+<p align="center"><a href="plan.svg"><img src="plan.svg" width="480" alt="Explore the options. What still needs work? Open questions → grill-me. Unclear design → prototype. Once the plan is settled → to-spec, then to-tickets, then coordinate-spec."/></a></p>
 
 The interview choices are alternatives. `grill-me` uses `grilling`. Choose `grill-with-docs` to add domain modeling. Check the configured tracker and storage permissions before creating records. For a ready, approved brief, go straight to [solo development](solo.md).
 
