@@ -90,7 +90,7 @@ Why: everything on that list is blocking a lane. A permission prompt left overni
 
 ### Let the coordinator run the lanes
 
-The coordinator validates each close (`validate-close` skill), restarts lanes (`restart_lane_if_idle.sh`), and merges batches (`merge-batch` skill), once you have approved each visible slice by name. Lanes close with one machine-written line, and token-free watchers wake the coordinator.
+The coordinator validates each close (`validate-close` skill), restarts lanes (`restart_lane_if_idle.sh`), and merges batches (`merge-batch` skill), once you have approved each visible slice by name. Beside the gate it runs the changed tests and the tests that read changed documents, so a failure there shows early. Lanes close with one machine-written line, and token-free watchers wake the coordinator.
 
 Your job during the day is the two items below. Stay off the critical path for everything else.
 

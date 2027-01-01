@@ -16,6 +16,11 @@ You work in the planning repository. The merge, the gate and `main` all live in 
    If a tip was built on an old `main`, send it back for a slice that merges `main` first.
 4. Run the full gate detached, from inside the batch worktree, one at a time:
    `cd WT && setsid nohup bash tools/gate_chain.sh $LANE_ROOT/coordinator/batch-N/gate.status tools/gate.sh > /dev/null 2>&1 < /dev/null &`
+   Beside the gate, run ahead the modules most likely to fail, so a failure shows in minutes and not at the end of the gate: the test modules the batch changed, and those that name a changed document. In WT, with `T` a folder in your temp folder:
+   `git diff --name-only main...HEAD | grep -vE '^(src|tests)/' | xargs -rn1 basename | grep -vx README.md | sort -u > T/names`
+   `{ git diff --name-only --diff-filter=d main...HEAD -- 'tests/test_*.py'; grep -lFf T/names tests/test_*.py; } | xargs -rn1 basename -s .py | sort -u > T/ahead.mods`
+   `tools/run_modules.sh WT T/ahead.mods T/ahead.log 4`
+   No import leads to a test that only reads a document, so `tools/affected_tests.sh` can miss it. Never edit WT while the gate or this run reads it.
    Then wait without polling: `tools/wait_for_done.sh $LANE_ROOT/coordinator/batch-N/gate.status "ALL DONE|CHAIN STOPPED" 14400`.
 5. Read the summary, `$LANE_ROOT/coordinator/batch-N/gate.md`: counts, every FAIL and HINT line, the exit code. A failure is noise only if that file passes 3 of 3 alone on the tip. Anything else goes back to its lane.
 6. Green: fast-forward the product's `main` to the batch tip: `git -C PRODUCT merge --ff-only batch/N`. Push only if the owner granted it, and dry-run the push first.
