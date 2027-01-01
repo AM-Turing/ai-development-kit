@@ -323,7 +323,7 @@ def render(notes: dict, f: dict, now: datetime, shots: dict[str, Path]) -> str:
     waiting = "".join(change_page(p, shots) for p in pages)
     gate_items = [f"<strong>Gate {esc(g['name'])}</strong>, {clock(g['at'])}: {gate_text(g)}" for g in f["gates"]]
     words = notes.get("lanes") or {}
-    known = {r["lane"] for r in f["lanes"]}
+    known = {part.strip() for r in f["lanes"] for part in r["lane"].split(",")}   # one row may name several lanes
     rows = "".join(f'<tr><td data-l="Lane">{esc(name)}</td><td data-l="State">{esc(w["state"])}</td><td data-l="Work">{esc(w["work"])}</td></tr>'
                    for name, w in words.items())
     missing = sorted(known - {part.strip() for name in words for part in name.split(",")})

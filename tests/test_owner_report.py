@@ -225,6 +225,14 @@ class Report(unittest.TestCase):
         self.fill(notes, lanes={"a, b": {"state": "Idle", "work": "Wait"}})
         self.assertIn("a, b", self.page())
 
+    def test_one_state_row_may_name_several_lanes(self) -> None:
+        (self.dir / "STATE.md").write_text(STATE.replace("| b | IDLE", "| b, c | IDLE"))
+        notes = self.draft()
+        self.fill(notes, lanes={"a": {"state": "Working", "work": "Fix 1"}, "b": {"state": "Waiting", "work": "-"}})
+        self.assertIn("lists c but", self.refused("build", "--out", str(self.dir / "out")))
+        self.fill(notes, lanes={"a": {"state": "Working", "work": "Fix 1"}, "b, c": {"state": "Waiting", "work": "-"}})
+        self.assertIn("b, c", self.page())
+
     def test_merges_come_from_the_history_of_the_main_branch(self) -> None:
         repo = self.dir / "product"
         env = {**os.environ, "TZ": "America/New_York", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test",
