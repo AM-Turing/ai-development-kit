@@ -119,7 +119,7 @@ Why: tests prove the code does what the tests say. Walking the flow proves it do
 Run through this list every time you step away for more than an hour, and always before bed.
 
 1. No dialog or permission prompt is open in any pane. Check each pane; the watchers flag new ones.
-2. Logins and the VPN are up and will stay up: `git push --dry-run` works, or you accept "local commits only tonight".
+2. Logins and the VPN are up and will stay up: `git push --dry-run` works, or you accept "local commits only tonight". Then run `tools/owner_away.py on --hours 10`: a permission prompt is refused and the coordinator goes on, in place of waiting for you until the morning. Run `tools/owner_away.py off` when you are back.
 3. Every lane has three or more slices queued that need no decision from you. Lanes blocked on a decision hold.
 4. Decisions you can foresee are answered now, or carry a default and a deadline. Pre-answer the five usual ones: merge a validated tip (yes, or local only); a visible change waiting for your image approval (lane continues, merge waits); one more repair round after a failed review (yes once, then the fallback); scope creep found mid-slice (no, log it); anything touching security or data migration (hold that lane only).
 5. A restart timer is armed for the next usage reset:

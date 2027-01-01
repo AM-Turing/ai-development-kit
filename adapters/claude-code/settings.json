@@ -51,6 +51,17 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/tools/owner_away.py hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "permissions": {

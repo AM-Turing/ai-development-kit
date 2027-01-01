@@ -19,6 +19,7 @@ Blocked:
     B6 git -C DIR worktree add with a relative path (git puts it inside DIR)  -> give the absolute path
     B7 python -c "..." (also after -W x / -X y, or joined as -c"...") whose double-quoted code
        holds a backtick or $(                                              -> write the script to a file
+    B8 git push with -f, --force, --force-with-lease, --mirror or a +refspec  -> merge and push without force
     B0 a line that cannot be parsed and deletes, moves, kills or edits in place
 Nested shells (bash -c '...', sh -c, eval) are checked with the same rules.
 To add a rule, add a function to RULES.
@@ -194,6 +195,26 @@ def rule_worktree_relative(command: str, segs) -> str | None:
     return None
 
 
+def rule_force_push(command: str, segs) -> str | None:
+    # 2027-01-01: a plain git push no longer asks first, so the push that can destroy history is refused here.
+    for words in segs or []:
+        words = strip_prefixes(words)
+        if not words or os.path.basename(words[0]) != "git":
+            continue
+        i = 1
+        while i < len(words) and words[i].startswith("-"):
+            i += 2 if words[i] in GIT_VALUE_OPTS else 1
+        if words[i:i + 1] != ["push"]:
+            continue
+        for w in words[i + 1:]:
+            # (-o takes a value: what follows the o in one word is not a flag)
+            if w.startswith(("--force", "--mirror", "+")) and w != "--force-if-includes" or re.match(r"^-[A-Za-np-z]*f", w):
+                return ("B8: git push " + w + " can overwrite commits on the remote, so an agent never runs it. Nothing "
+                        "was pushed. Fetch, merge the remote branch and push without force. If the history must be "
+                        "rewritten, ask the owner to run the command.")
+    return None
+
+
 def raw_segments(command: str) -> list[list[tuple[str, bool]]]:
     """Simple commands as lists of (raw word, expands inside double quotes).
 
@@ -281,7 +302,7 @@ def python_c_code_expands(raw) -> bool:
 
 
 RULES = [rule_heredoc, rule_sed_in_place, rule_pkill_f, rule_dynamic_delete, rule_worktree_relative,
-         rule_python_c_expands]
+         rule_python_c_expands, rule_force_push]
 
 
 def check(command: str, depth: int = 0) -> str | None:

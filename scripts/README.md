@@ -5,6 +5,7 @@ Installed into each repository as `tools/`. Every tool prints its usage with `--
 | Tool | What it does | When you use it |
 | --- | --- | --- |
 | `block_bash_patterns.py` | Hook that blocks shell commands that are always wrong, for Claude Code, Codex and Gemini | Installed once; runs on every shell call |
+| `owner_away.py` | Refuses permission prompts while you are away, and sounds an alarm while one stands in the coordinator's pane (Claude Code) | `on --hours N` when you leave, `off` when you are back; `watch PANE` detached |
 | `block_large_reads.py` | Hook that blocks reading a file over 256 KB whole; says to grep, then read a range | Installed once; runs on every read and shell call |
 | `run_hook_tests.py` | Replays the sample calls through the hook and prints PASS or FAIL for each | After installing or editing the hook |
 | `skill_inventory.py` | Lists local skills, checks entry metadata and Markdown references, flags matching descriptions | Optional audit with `python3 tools/skill_inventory.py .agents/skills` |

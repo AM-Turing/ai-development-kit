@@ -13,6 +13,16 @@ import sys
 import tempfile
 
 BLOCK = {
+    "push-force": "git push --force",
+    "push-force-last": "git push origin main --force",
+    "push-f": "git push -f origin main",
+    "push-uf": "git push -uf origin main",
+    "push-lease": "git push --force-with-lease=main origin main",
+    "push-mirror": "git push --mirror origin",
+    "push-plus": "git push origin +main:main",
+    "push-force-C": "git -C /srv/x push origin main --force",
+    "push-force-after-and": "git fetch && git push --force",
+    "push-force-in-sh-c": "sh -c 'git push -f'",
     "heredoc-cat": "cat > /tmp/agent-lanes/a/x.py <<'EOF'\nprint(1)\nEOF",
     "heredoc-python": "python3 - <<EOF\nprint(1)\nEOF",
     "heredoc-dash": "cat <<-END\n\tx\nEND",
@@ -63,6 +73,11 @@ BLOCK = {
     "python-W-then-c-joined-dq": "python3 -W x -c\"print(`id`)\"",
 }
 ALLOW = {
+    "push-plain": "git push origin main",
+    "push-dry": "git -C /srv/x push --dry-run origin main",
+    "push-follow-tags": "git push --follow-tags",
+    "push-option": "git push -ofast origin main",
+    "push-words-only": "git commit -m 'no push --force here'",
     "python-c-single-quoted": "python3 -c 'print(1)'",
     "python-W-then-c-single": "python3 -W x -c 'print(\"`id`\")'",
     "python-X-then-c-dq-plain": "python3 -X dev -c \"print(1)\"",

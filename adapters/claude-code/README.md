@@ -14,6 +14,8 @@ Claude Code is fully supported. `install_kit.sh --tools claude` does all of this
 
 - Allowed without asking: the kit's own scripts, read-only git commands and pytest. Each allowed command is one that used to stop a lane at night waiting for a "yes" nobody was there to give.
 - Asks first: `git push` and `git tag`. Those reach other people.
+- Refuses every permission prompt while you are away (`tools/owner_away.py on --hours 10`), so that no prompt holds the night's work. The agent is told and goes on with other work. It never allows anything.
+- To let agents push while you are away, take `Bash(git push:*)` out of `ask`. The shell hook refuses a force push either way.
 - Denied to the file tools: `.env`, keys and certificates. This is an accident guard, not a lock. A script the agent runs can still open those files. Keep real secrets out of any folder an agent can reach.
 
 ## Cost guards, and why
