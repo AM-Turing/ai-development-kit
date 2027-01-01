@@ -107,6 +107,10 @@ class OwnerPage(unittest.TestCase):
         for name in ("a-390.png", "a-1440.png", "b-390.png"):
             self.assertEqual((self.out / "shots" / name).read_bytes(), PNG)
 
+    def test_a_long_path_in_a_words_box_wraps(self) -> None:
+        rule = next(line for line in SCRIPT.read_text().splitlines() if line.startswith(".words{"))
+        self.assertIn("overflow-wrap:anywhere", rule)
+
     def test_escapes_spec_strings(self) -> None:
         self.build(SPEC)
         html = (self.out / "index.html").read_text(encoding="utf-8")
