@@ -10,6 +10,7 @@ Accept nothing on a report alone. Agents write plausible text; only tool output 
 1. Archive the brief and its packet before anything else, so a new brief cannot go over them: `tools/archive_briefs.py LANE` (add `--planning PLANNING` when the script is not in the planning folder). It exits 1 and names the lane when there is no result packet; send the slice back to write one. Then read the close line: `tail -n 1 $LANE_ROOT/LANE/status.log`. Read the result packet at the top of the brief.
 2. Mechanical check:
    `tools/check_close.sh --packet PLANNING/lanes/LANE/BRIEF.md --base BASE WORKTREE BRANCH TIP LOG FILES...` (BASE: the commit the brief says to start from; FILES relative to WORKTREE)
+   Add `--affected CHAIN_BASE`: it fails when a module `tools/affected_tests.sh` lists for CHAIN_BASE..TIP has no result in LOG. CHAIN_BASE is the last commit a gate passed or whose own list ran in full, so for a slice built on an unmerged slice it is the first slice's base. Name each further log with `--ran LOG2`.
    Pass every file the close names. Any FAIL sends the slice back with the FAIL lines quoted. An over-long packet goes back to be cut, not read.
    Note the token fields on the close line. A slice that used several times the tokens of similar slices goes in the digest with the reason, if you can see one.
 3. Read the source diff by hand: `git -C WORKTREE diff BASE TIP -- src/`. Read security, concurrency, transport and data changes line by line. Spend your time here; step 2 already did the mechanical checks.

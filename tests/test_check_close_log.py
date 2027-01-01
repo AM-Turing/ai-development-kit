@@ -64,5 +64,58 @@ class LogReading(unittest.TestCase):
         self.assertFails("1 error\n9 passed\n")
 
 
+class AffectedModules(unittest.TestCase):
+    """--affected: a chain's first slice left a module out, and the second slice's own list could not show it."""
+
+    setUp, tearDown = LogReading.setUp, LogReading.tearDown
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, env=ENV,
+                              capture_output=True, text=True).stdout.strip()
+
+    def chain(self) -> tuple[str, str]:
+        (self.root / "src/pkg").mkdir(parents=True)
+        (self.root / "tests").mkdir()
+        for leaf in ("one", "two"):
+            (self.root / f"src/pkg/{leaf}.py").write_text("x = 1\n")
+            (self.root / f"tests/test_{leaf}.py").write_text(f"from pkg import {leaf}\n")
+        commits = []
+        for subject, leaf in (("base", ""), ("slice one", "one"), ("slice two", "two")):
+            if leaf:
+                (self.root / f"src/pkg/{leaf}.py").write_text("x = 2\n")
+            self.git("add", ".")
+            self.git("commit", "-q", "-m", subject)
+            commits.append(self.git("rev-parse", "HEAD"))
+        return commits[0], commits[1]
+
+    def check(self, base: str, *logs: str) -> subprocess.CompletedProcess:
+        paths = []
+        for n, text in enumerate(logs):
+            paths.append(Path(self.tmp.name) / f"run{n}.log")
+            paths[-1].write_text(text)
+        extra = [part for path in paths[1:] for part in ("--ran", str(path))]
+        return subprocess.run([str(CLOSE), "--affected", base, *extra, str(self.root), "main", "HEAD", str(paths[0])],
+                              capture_output=True, text=True, env=ENV)
+
+    def test_a_module_of_the_first_slice_that_never_ran_fails(self) -> None:
+        first, second = self.chain()
+        log = "tests.test_two exit=0 1s OK\n1 modules, 1 passed, 0 failed, 0 skipped exit=0\n"
+        self.assertEqual(0, self.check(second, log).returncode)
+        done = self.check(first, log)
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("FAIL 1 of 2 affected modules have no result in the logs: test_one", done.stdout)
+
+    def test_the_first_slices_own_log_counts(self) -> None:
+        first, _ = self.chain()
+        done = self.check(first, "tests.test_two exit=0 1s OK\n", "tests.test_one exit=0 1s OK\n")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+
+    def test_an_unknown_base_fails(self) -> None:
+        self.chain()
+        done = self.check("nosuch", "tests.test_two exit=0 1s OK\n")
+        self.assertEqual(1, done.returncode)
+        self.assertIn("FAIL affected_tests.sh could not list", done.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
