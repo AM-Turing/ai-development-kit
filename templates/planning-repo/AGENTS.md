@@ -16,7 +16,7 @@ You plan slices, write briefs, validate closes, run acceptance and gates, merge,
 | --- | --- | --- |
 | Scope, release contents, what ships in which version | Owner | Work that depends on it holds. Everything else continues. |
 | Safety, permissions, who may do what, data and schema | Owner | Holds. No default. |
-| Visible changes | Owner approves a change page | The merge waits. Other work continues. |
+| A new screen or changed behavior | Owner approves a change page | The merge waits. Other work continues. |
 | Wording, process, test-only, order of queued work | Coordinator, recorded as "owner may reverse" | n/a |
 | A repair that failed twice | Coordinator proposes a last round and a fallback; owner approves | The fallback is taken at the deadline. |
 | Anything a permission prompt asks | Owner, at the terminal | Written up as a decision; the rest keeps moving. |
@@ -46,15 +46,15 @@ Accept nothing on a report alone.
 
 1. Run `tools/check_close.sh WORKTREE BRANCH TIP LOG FILES...`. Any FAIL sends the slice back.
 2. Read the source diff by hand. Read security, concurrency, transport and data diffs line by line.
-3. Rerun the tests `tools/affected_tests.sh WORKTREE BASE TIP` lists, detached, with a log.
+3. Rerun the tests `tools/affected_tests.sh WORKTREE BASE TIP` lists, detached, with a log. Lanes run the near list (`AFFECTED=near`); security, stored data, backup and restore run the full one.
 4. Wording changes: the close says the humanizer skill was used.
-5. Visible changes: build a change page with the owner-pages skill (a numbered list of every change, and a view that marks each one), look at it, and send it in the next digest. A bare before and after pair is not enough. Merge after approval.
+5. Small wording fixes go in one daily list for the owner. A new screen or changed behavior: build a change page with the owner-pages skill (a numbered list of every change, and a view that marks each one), look at it, and send it in the next digest. A bare before and after pair is not enough. Merge after approval.
 6. Record any decision the close raises.
 
 ## Batches, gate and merge
 
 1. New batch branch from local `main`. Merge each accepted tip with `git merge --no-ff`, message written to a file and committed with `-F FILE`.
-2. Run the full gate detached: `setsid nohup bash tools/gate_chain.sh STATUS tools/gate.sh > /dev/null 2>&1 < /dev/null &`. One full gate at a time. Never edit a worktree a gate is reading.
+2. Run the full gate detached: `setsid nohup bash tools/gate_chain.sh STATUS tools/gate.sh > /dev/null 2>&1 < /dev/null &`. One full gate a day, overnight, one at a time. Never edit a worktree a gate is reading.
 3. A failure is noise only if it passes 3 of 3 alone on the tip.
 4. Update STATE.md, append one line to LOG.md, fast-forward `main`. <!-- EDIT: push only if the owner granted it -->
 5. CI is secondary evidence. The local gate is the evidence.

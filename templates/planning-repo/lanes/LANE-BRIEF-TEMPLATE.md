@@ -22,12 +22,12 @@
 
 **Proof**
 - New test first: TEST_FILE::test_name fails before and passes after. Quote one assertion in the close.
-- Run, one file per call, capped: the files from `tools/affected_tests.sh WORKTREE BASE_COMMIT HEAD`, plus EXTRA.
+- Run, one file per call, capped: the files from `AFFECTED=near PLANNING/tools/affected_tests.sh WORKTREE BASE_COMMIT HEAD`, plus EXTRA. (For security, stored data, backup or restore write "full list" and leave out AFFECTED=near.)
 - Not needed unless named here: full gate, browser, container runs.
 
 **Words:** humanizer skill on every new user-visible sentence. (Delete for non-wording slices.)
 
-**Visible change:** BEFORE and AFTER shots at WIDTHS into SHOTS_FOLDER from demo data. (Delete if none.)
+**New screen or changed behavior:** BEFORE and AFTER shots at WIDTHS into SHOTS_FOLDER from demo data. (Delete if none.)
 
 **Start:** run `tools/lane_close.sh LANE SLICE_ID START` before anything else.
 

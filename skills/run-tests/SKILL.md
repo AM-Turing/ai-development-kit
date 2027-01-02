@@ -8,7 +8,7 @@ description: Use when a brief or slice says to run tests, to rerun a failing mod
 Use `tools/run_modules.sh`. It holds the memory caps, the timeout, the test guard and the log format. Do not write your own runner and do not type the caps by hand: a wrong cap fails modules that are fine.
 
 ## Pick the modules
-1. Run `tools/affected_tests.sh WORKTREE BASE HEAD`. It lists the test files the diff needs.
+1. Run `tools/affected_tests.sh WORKTREE BASE HEAD`. It lists the test files the diff needs. Put `AFFECTED=near` in front unless the brief says "full list": then it lists the changed tests, the tests named after a changed file, the tests that quote a changed sentence, the rules and the standing set. The batch gate runs the rest. A slice that touches security, stored data, backup or restore runs the full list. Use the planning repository's copy of the script: a product's copy may be older and not know `near`.
 2. Add any module the brief names.
 3. Put one module per line in a file in your lane temp folder, for example `$LANE_ROOT/LANE/modules.txt`. A line is `test_x` or `tests.test_x`. A `#` starts a comment.
 

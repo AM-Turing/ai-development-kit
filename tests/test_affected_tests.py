@@ -364,5 +364,63 @@ class AffectedTestsQuotedWords(unittest.TestCase):
         self.assertEqual([], self.listed_after(self.BASE_SRC.format(old=self.OLD)))
 
 
+class NearList(unittest.TestCase):
+    """AFFECTED=near: the short list for a slice whose full gate runs later."""
+
+    FILES = {
+        "src/pkg/__init__.py": "",
+        "src/pkg/builder.py": "A = 1\n",
+        "src/pkg/templates/layout.js": "var a = 1;\n",
+        "tests/test_builder.py": "X = 1\n",
+        "tests/test_far.py": "from pkg import builder\n",
+        "tests/test_page.py": "PAGE = 'layout.js'\n",
+        "tests/test_fixture.py": "X = 1\n",
+        "tests/test_uses_fixture.py": "from tests import test_fixture\n",
+        "tests/test_quotes.py": "W = 'The task moved to another worker'\n",
+        "tests/affected_rules.txt": "^src/pkg/builder -> tests/test_rule.py\n",
+        "tests/standing_set.txt": "tests/test_standing.py\n",
+    }
+    NEAR = ["tests/test_builder.py", "tests/test_fixture.py", "tests/test_quotes.py", "tests/test_rule.py", "tests/test_standing.py"]
+    FAR = ["tests/test_far.py", "tests/test_page.py", "tests/test_uses_fixture.py"]
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "repo"
+        for path, body in self.FILES.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(body)
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        (self.root / "src/pkg/builder.py").write_text("A = 'The task moved to another worker'\n")
+        (self.root / "src/pkg/templates/layout.js").write_text("var a = 2;\n")
+        (self.root / "tests/test_fixture.py").write_text("X = 2\n")
+        self.git("commit", "-q", "-a", "-m", "tip")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=self.root, env=ENV, check=True, capture_output=True)
+
+    def run_script(self, mode: str | None) -> subprocess.CompletedProcess[str]:
+        env = {key: value for key, value in ENV.items() if key != "AFFECTED"}
+        if mode is not None:
+            env["AFFECTED"] = mode
+        return subprocess.run(["bash", str(SCRIPT), str(self.root), "HEAD~1", "HEAD"], env=env, capture_output=True, text=True)
+
+    def test_near_leaves_out_what_only_an_import_or_a_page_name_finds(self) -> None:
+        done = self.run_script("near")
+        self.assertEqual((0, self.NEAR), (done.returncode, done.stdout.split()), done.stderr)
+
+    def test_full_is_the_default_and_lists_both(self) -> None:
+        for mode in (None, "full"):
+            done = self.run_script(mode)
+            self.assertEqual((0, sorted(self.NEAR + self.FAR)), (done.returncode, done.stdout.split()), done.stderr)
+
+    def test_another_value_is_refused_and_named(self) -> None:
+        done = self.run_script("short")
+        self.assertEqual((2, ""), (done.returncode, done.stdout))
+        self.assertIn("must be full or near, not 'short'", done.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

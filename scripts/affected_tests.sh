@@ -17,14 +17,17 @@
 #      An f-string counts by the text between its {braces}. A shorter string, or a sentence built by
 #      joining separate strings, is not found.
 #   The multi-line import forms need grep -P; when it is missing, one warning line goes to stderr.
-# Env: SRC_DIR (default src), TESTS_DIR (default tests). Read-only: git diff, grep, ls, sed (as a filter).
+# AFFECTED=near leaves out every test found only through an import or a page file's name (1 but for the
+# name match, 4 and 5): the short list for a slice whose full gate runs later. Default: full.
+# Env: AFFECTED (full or near), SRC_DIR (default src), TESTS_DIR (default tests). Read-only: git diff, grep, ls, sed (as a filter).
 #
 # Why: each "also run X" rule is one line in affected_rules.txt, not a sentence in a prompt that gets missed.
 set -euo pipefail
 if [ $# -ne 3 ]; then echo "usage: affected_tests.sh WORKTREE BASE TIP" >&2; exit 2; fi
 wt=$1 base=$2 tip=$3
 cd "$wt"
-src=${SRC_DIR:-src} tests=${TESTS_DIR:-tests}
+src=${SRC_DIR:-src} tests=${TESTS_DIR:-tests} mode=${AFFECTED:-full}
+case $mode in full|near) ;; *) echo "affected_tests.sh: AFFECTED must be full or near, not '$mode'" >&2; exit 2 ;; esac
 if ! printf 'x\n' | grep -P 'x' > /dev/null 2>&1; then
   echo "affected_tests.sh: warning: this grep has no -P, so test files that import a changed module in a parenthesized or multi-line list (from pkg import (a, leaf)) are not found; install GNU grep or add those tests by hand" >&2
 fi
@@ -34,6 +37,7 @@ pkgs=$(for d in "$src"/*/; do [ -d "$d" ] && basename "$d"; done 2>/dev/null | g
 # importers LEAF: the test files that import a module named LEAF (one path per line, may repeat).
 importers() {
   local leaf=$1
+  [ "$mode" = near ] && return 0
   grep -lE "(^|[^A-Za-z0-9_])(import|from) [A-Za-z0-9_.]*\b${leaf}\b" "$tests"/test_*.py 2>/dev/null || true
   # Names in a list or in parentheses, over one or several lines:
   #   from pkg import a, leaf     from pkg import (\n a,\n leaf,\n)     from . import a, leaf
@@ -70,6 +74,7 @@ changed=$(git diff --name-only "$base" "$tip")
   # Test modules that name a changed page file. The name must stand alone: layout.js is not found in
   # work-layout.js. The sed puts a backslash before each character that is special in a pattern.
   { printf '%s\n' "$changed" | grep -E "^$src/[^/]+/templates/[^/]+\.(js|css|html)$" || true; } | while read -r f; do
+    [ "$mode" = near ] && continue
     page=$(basename "$f" | sed 's/[][\.*^$+?(){}|]/\\&/g')
     grep -lE "(^|[^A-Za-z0-9_.-])${page}([^A-Za-z0-9_-]|$)" "$tests"/test_*.py 2>/dev/null || true
   done

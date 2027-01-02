@@ -5,7 +5,7 @@ description: Use when a slice changes anything the owner will see (a page, words
 
 # Owner pages
 
-Any visible change gets a page. Do not write your own spec builder or copy "before" words from a packet.
+A new screen or changed behavior gets a page. Small wording fixes do not: write each one, before and after, in the packet, and the coordinator puts them in one daily list. Do not write your own spec builder or copy "before" words from a packet.
 
 ## Build it
 1. Copy `scripts/examples/change-page.json` to your temp folder as the spec. Fill in title, header, `ask`, `changes` and sections.

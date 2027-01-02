@@ -14,7 +14,7 @@ You work in the planning repository. The merge, the gate and `main` all live in 
    Then merge each validated tip there: write the message to a file in your temp folder, then
    `git -C WT merge --no-ff TIP -F FILE`.
    If a tip was built on an old `main`, send it back for a slice that merges `main` first.
-4. Run the full gate detached, from inside the batch worktree, one at a time:
+4. One full gate a day, overnight: collect the day's accepted tips in one batch. A second gate on one day needs the owner's word. Run it detached, from inside the batch worktree, one at a time:
    `cd WT && setsid nohup bash tools/gate_chain.sh $LANE_ROOT/coordinator/batch-N/gate.status tools/gate.sh > /dev/null 2>&1 < /dev/null &`
    Beside the gate, run ahead the modules most likely to fail, so a failure shows in minutes and not at the end of the gate: the test modules the batch changed, and those that name a changed document. In WT, with `T` a folder in your temp folder:
    `git diff --name-only main...HEAD | grep -vE '^(src|tests)/' | xargs -rn1 basename | grep -vx README.md | sort -u > T/names`
